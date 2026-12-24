@@ -976,6 +976,7 @@ def run(
     clearance: int = 600,
     mmda: dict | None = None,
     tag: str = "",
+    teleport: int = 300,
 ) -> dict[str, Path]:
     """Run one scenario headless and return the paths of its outputs.
 
@@ -1058,7 +1059,7 @@ def run(
         "--tripinfo-output", str(paths["tripinfo"]),
         "--summary-output", str(paths["summary"]),
         "--seed", str(seed),
-        "--time-to-teleport", "300",
+        "--time-to-teleport", str(teleport),
         # A single unroutable trip should degrade the run, not abort it.
         # Rejected vehicles are reported in the run summary.
         "--ignore-route-errors",
@@ -1143,6 +1144,11 @@ def main() -> None:
     parser.add_argument("--penetration", type=float, default=0.3,
                         help="mmda: share of cars and motorcycles that use the app")
     parser.add_argument("--clearance", type=int, default=600)
+    parser.add_argument("--eta", type=float, help="override the Hive softmax sharpness")
+    parser.add_argument("--epsilon", type=float, help="override the Hive fairness bound")
+    parser.add_argument("--teleport", type=int, default=300,
+                        help="seconds a vehicle may stand blocked before SUMO lifts it out (a gridlock "
+                             "release, standing in for traffic enforcers clearing a junction)")
     args = parser.parse_args()
 
     mmda, tag, horizon = None, "", args.horizon
@@ -1152,11 +1158,30 @@ def main() -> None:
         tag = mmda["dir"].name
         horizon = 3600
 
+    if tag:
+        tag += variant_suffix(args.eta, args.epsilon, args.teleport)
     targets = list(SCENARIOS.values()) if args.all else [SCENARIOS[args.scenario]]
+    import dataclasses
     for scenario in targets:
+        if args.eta is not None:
+            scenario = dataclasses.replace(scenario, eta=args.eta)
+        if args.epsilon is not None:
+            scenario = dataclasses.replace(scenario, epsilon=args.epsilon)
         run(scenario, args.vehicles, horizon, args.seed, args.net,
             fcd_period=args.fcd_period, obstacles=args.obstacles,
-            clearance=args.clearance, mmda=mmda, tag=tag)
+            clearance=args.clearance, mmda=mmda, tag=tag, teleport=args.teleport)
+
+
+def variant_suffix(eta: float | None, epsilon: float | None, teleport: int) -> str:
+    """Folder-name suffix for runs with non-default settings, so they sit beside the defaults."""
+    out = ""
+    if eta is not None:
+        out += f"_eta{eta:g}"
+    if epsilon is not None:
+        out += f"_eps{epsilon:g}"
+    if teleport != 300:
+        out += f"_tp{teleport}"
+    return out
 
 
 if __name__ == "__main__":

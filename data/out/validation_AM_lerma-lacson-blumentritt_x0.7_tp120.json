@@ -1,0 +1,209 @@
+{
+  "period": "AM",
+  "demand_scale": 0.7,
+  "teleport_s": 120,
+  "routes": "data/demand/mmda_AM_lerma-lacson-blumentritt_x0.7.rou.xml",
+  "seed": 11,
+  "network_state_at_end": {
+    "inserted": 6580.0,
+    "running": 2032.0,
+    "waiting": 505.0,
+    "ended": 4548.0,
+    "meanTravelTime": 529.35
+  },
+  "summary": {
+    "fit": {
+      "movements": 23,
+      "share_geh_below_5": 0.826,
+      "mean_geh": 1.45,
+      "observed_total": 15665,
+      "simulated_total": 14492
+    }
+  },
+  "movements": [
+    {
+      "junction": "lerma",
+      "movement": "3a",
+      "observed": 382,
+      "simulated": 381,
+      "geh": 0.05,
+      "role": "fit"
+    },
+    {
+      "junction": "lerma",
+      "movement": "3b",
+      "observed": 106,
+      "simulated": 106,
+      "geh": 0.0,
+      "role": "fit"
+    },
+    {
+      "junction": "lerma",
+      "movement": "8",
+      "observed": 787,
+      "simulated": 762,
+      "geh": 0.9,
+      "role": "fit"
+    },
+    {
+      "junction": "lerma",
+      "movement": "9",
+      "observed": 62,
+      "simulated": 62,
+      "geh": 0.0,
+      "role": "fit"
+    },
+    {
+      "junction": "lerma",
+      "movement": "10",
+      "observed": 825,
+      "simulated": 797,
+      "geh": 0.98,
+      "role": "fit"
+    },
+    {
+      "junction": "lerma",
+      "movement": "11",
+      "observed": 1794,
+      "simulated": 1794,
+      "geh": 0.0,
+      "role": "fit"
+    },
+    {
+      "junction": "lacson",
+      "movement": "1",
+      "observed": 1196,
+      "simulated": 1002,
+      "geh": 5.85,
+      "role": "fit"
+    },
+    {
+      "junction": "lacson",
+      "movement": "2",
+      "observed": 106,
+      "simulated": 106,
+      "geh": 0.0,
+      "role": "fit"
+    },
+    {
+      "junction": "lacson",
+      "movement": "4",
+      "observed": 799,
+      "simulated": 799,
+      "geh": 0.0,
+      "role": "fit"
+    },
+    {
+      "junction": "lacson",
+      "movement": "5",
+      "observed": 2169,
+      "simulated": 2170,
+      "geh": 0.02,
+      "role": "fit"
+    },
+    {
+      "junction": "lacson",
+      "movement": "6",
+      "observed": 48,
+      "simulated": 48,
+      "geh": 0.0,
+      "role": "fit"
+    },
+    {
+      "junction": "lacson",
+      "movement": "8",
+      "observed": 1575,
+      "simulated": 1128,
+      "geh": 12.16,
+      "role": "fit"
+    },
+    {
+      "junction": "lacson",
+      "movement": "9",
+      "observed": 52,
+      "simulated": 52,
+      "geh": 0.0,
+      "role": "fit"
+    },
+    {
+      "junction": "lacson",
+      "movement": "10",
+      "observed": 1254,
+      "simulated": 1001,
+      "geh": 7.53,
+      "role": "fit"
+    },
+    {
+      "junction": "blumentritt",
+      "movement": "2",
+      "observed": 1782,
+      "simulated": 1556,
+      "geh": 5.53,
+      "role": "fit"
+    },
+    {
+      "junction": "blumentritt",
+      "movement": "3",
+      "observed": 33,
+      "simulated": 33,
+      "geh": 0.0,
+      "role": "fit"
+    },
+    {
+      "junction": "blumentritt",
+      "movement": "5",
+      "observed": 1585,
+      "simulated": 1585,
+      "geh": 0.0,
+      "role": "fit"
+    },
+    {
+      "junction": "blumentritt",
+      "movement": "6",
+      "observed": 99,
+      "simulated": 99,
+      "geh": 0.0,
+      "role": "fit"
+    },
+    {
+      "junction": "blumentritt",
+      "movement": "8",
+      "observed": 444,
+      "simulated": 444,
+      "geh": 0.0,
+      "role": "fit"
+    },
+    {
+      "junction": "blumentritt",
+      "movement": "9",
+      "observed": 64,
+      "simulated": 64,
+      "geh": 0.0,
+      "role": "fit"
+    },
+    {
+      "junction": "blumentritt",
+      "movement": "11",
+      "observed": 411,
+      "simulated": 412,
+      "geh": 0.05,
+      "role": "fit"
+    },
+    {
+      "junction": "blumentritt",
+      "movement": "12",
+      "observed": 55,
+      "simulated": 55,
+      "geh": 0.0,
+      "role": "fit"
+    },
+    {
+      "junction": "blumentritt",
+      "movement": "10a",
+      "observed": 37,
+      "simulated": 36,
+      "geh": 0.17,
+      "role": "fit"
+    }
+  ]
+}

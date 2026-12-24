@@ -194,6 +194,23 @@ Veh-h difference, with the share of seeds where the rule was lower in brackets.
 - The no-app runs are the same demand in every batch, yet their 30-seed mean ranged from 751 to 817
   veh-h, about ±4% from lock-ups alone. Differences under about 8% are inside that noise.
 
+### Gridlock release
+- SUMO lifts a vehicle out after it has stood blocked for `--time-to-teleport` seconds. The
+  default here is 300.
+- A 5-minute release lets a locked junction spill back across the network, and that is the main
+  source of seed-to-seed variance.
+- 120 s (`--teleport 120`) stands in for a traffic enforcer clearing a blocked box. The
+  calibration holds with it:
+
+| Demand, gridlock release 120 s | Movements with GEH < 5 | Mean GEH |
+|---|---|---|
+| 50% AM | 23/23 | 0.31 |
+| 50% PM | 23/23 | 0.46 |
+| 60% AM | 21/23 | 0.78 |
+| 70% AM | 19/23 | 1.45 |
+
+The reports are in `data/out/validation_{AM,PM}_lerma-lacson-blumentritt_x0.5_tp120.json`.
+
 **Next:**
 - 30 seeds per condition (`pipeline.mmda_batch`), to get the means and paired differences.
 - Junction lock-ups are rare events that need many seeds.

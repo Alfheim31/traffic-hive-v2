@@ -444,7 +444,8 @@ def geh(model: float, obs: float) -> float:
     return 0.0 if model + obs == 0 else math.sqrt(2 * (model - obs) ** 2 / (model + obs))
 
 
-def simulate_counts(routes: Path, horizon: int, seed: int, extra: list[str] | None = None) -> dict:
+def simulate_counts(routes: Path, horizon: int, seed: int, extra: list[str] | None = None,
+                    teleport: int = 300) -> dict:
     """Run SUMO for the counting hour and count each counted movement.
 
     Uses SUMO's own route output with per-edge exit times, so short edges
@@ -461,7 +462,7 @@ def simulate_counts(routes: Path, horizon: int, seed: int, extra: list[str] | No
     tmp = Path(tempfile.mkdtemp(prefix="validate_", dir=OUT))   # one per run, so runs can go in parallel
     vr, summ = tmp / "vehroutes.xml", tmp / "summary.xml"
     cmd = ["sumo", "-n", str(NET), "-r", str(routes), "--seed", str(seed), "--no-step-log", "true",
-           "--no-warnings", "true", "--time-to-teleport", "300", "--ignore-route-errors", "true",
+           "--no-warnings", "true", "--time-to-teleport", str(teleport), "--ignore-route-errors", "true",
            "--end", str(horizon), "--vehroute-output", str(vr), "--vehroute-output.exit-times", "true",
            "--vehroute-output.write-unfinished", "true", "--summary-output", str(summ)] + (extra or [])
     subprocess.run(cmd, check=True)
@@ -481,7 +482,7 @@ def simulate_counts(routes: Path, horizon: int, seed: int, extra: list[str] | No
 
 
 def validate(period: str, routes: Path, horizon: int, seed: int, fit: list[str], report: Path,
-             scale: float = 1.0) -> dict:
+             scale: float = 1.0, teleport: int = 300) -> dict:
     """Simulate the counting hour and compare with the counts (times ``scale``).
 
     Signals are timed for this demand first (pipeline.signal_timing), and
@@ -493,7 +494,7 @@ def validate(period: str, routes: Path, horizon: int, seed: int, fit: list[str],
     obs = load_counts(period)
     if scale != 1.0:
         obs = {j: {m: {c: n * scale for c, n in cl.items()} for m, cl in mv.items()} for j, mv in obs.items()}
-    res = simulate_counts(routes, horizon, seed, SUMO_OPTIONS + ["-a", str(signals)])
+    res = simulate_counts(routes, horizon, seed, SUMO_OPTIONS + ["-a", str(signals)], teleport)
     sim, stats = res["counts"], res["stats"]
     rows = []
     for j, spec in JUNCTIONS.items():
@@ -514,7 +515,7 @@ def validate(period: str, routes: Path, horizon: int, seed: int, fit: list[str],
                 "observed_total": sum(r["observed"] for r in sel),
                 "simulated_total": sum(r["simulated"] for r in sel),
             }
-    result = {"period": period, "demand_scale": scale, "routes": str(routes), "seed": seed, "network_state_at_end": stats,
+    result = {"period": period, "demand_scale": scale, "teleport_s": teleport, "routes": str(routes), "seed": seed, "network_state_at_end": stats,
               "summary": summary, "movements": rows}
     report.parent.mkdir(parents=True, exist_ok=True)
     report.write_text(json.dumps(result, indent=2))
@@ -534,6 +535,7 @@ def main() -> None:
     ap.add_argument("--scale", type=float, default=1.0)
     ap.add_argument("--pool-trips", type=int, default=30000)
     ap.add_argument("--routes", type=Path)
+    ap.add_argument("--teleport", type=int, default=300, help="gridlock release time in seconds")
     args = ap.parse_args()
     fit = args.fit.split(",")
     if args.step == "turns":
@@ -546,7 +548,9 @@ def main() -> None:
     else:
         tag = f"{args.period}_{'-'.join(fit)}" + (f"_x{args.scale:g}" if args.scale != 1.0 else "")
         routes = args.routes or OUT / f"mmda_{tag}.rou.xml"
-        validate(args.period, routes, args.horizon, args.seed, fit, Path(f"data/out/validation_{tag}.json"), args.scale)
+        name = tag + (f"_tp{args.teleport}" if args.teleport != 300 else "")
+        validate(args.period, routes, args.horizon, args.seed, fit, Path(f"data/out/validation_{name}.json"),
+                 args.scale, args.teleport)
 
 
 if __name__ == "__main__":
