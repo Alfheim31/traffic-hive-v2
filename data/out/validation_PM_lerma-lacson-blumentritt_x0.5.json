@@ -4,19 +4,19 @@
   "routes": "data/demand/mmda_PM_lerma-lacson-blumentritt_x0.5.rou.xml",
   "seed": 11,
   "network_state_at_end": {
-    "inserted": 4671.0,
-    "running": 1105.0,
-    "waiting": 519.0,
-    "ended": 3566.0,
-    "meanTravelTime": 431.11
+    "inserted": 4942.0,
+    "running": 1411.0,
+    "waiting": 270.0,
+    "ended": 3531.0,
+    "meanTravelTime": 521.61
   },
   "summary": {
     "fit": {
       "movements": 23,
-      "share_geh_below_5": 0.87,
-      "mean_geh": 1.88,
+      "share_geh_below_5": 0.957,
+      "mean_geh": 0.5,
       "observed_total": 11066,
-      "simulated_total": 10004
+      "simulated_total": 10718
     }
   },
   "movements": [
@@ -40,24 +40,24 @@
       "junction": "lerma",
       "movement": "8",
       "observed": 1016,
-      "simulated": 1014,
-      "geh": 0.06,
+      "simulated": 971,
+      "geh": 1.43,
       "role": "fit"
     },
     {
       "junction": "lerma",
       "movement": "9",
       "observed": 18,
-      "simulated": 0,
-      "geh": 6.0,
+      "simulated": 18,
+      "geh": 0.0,
       "role": "fit"
     },
     {
       "junction": "lerma",
       "movement": "10",
       "observed": 321,
-      "simulated": 320,
-      "geh": 0.06,
+      "simulated": 277,
+      "geh": 2.54,
       "role": "fit"
     },
     {
@@ -88,8 +88,8 @@
       "junction": "lacson",
       "movement": "4",
       "observed": 498,
-      "simulated": 497,
-      "geh": 0.04,
+      "simulated": 498,
+      "geh": 0.0,
       "role": "fit"
     },
     {
@@ -112,8 +112,8 @@
       "junction": "lacson",
       "movement": "8",
       "observed": 1080,
-      "simulated": 562,
-      "geh": 18.08,
+      "simulated": 1048,
+      "geh": 0.98,
       "role": "fit"
     },
     {
@@ -128,16 +128,16 @@
       "junction": "lacson",
       "movement": "10",
       "observed": 1044,
-      "simulated": 524,
-      "geh": 18.57,
+      "simulated": 1011,
+      "geh": 1.03,
       "role": "fit"
     },
     {
       "junction": "blumentritt",
       "movement": "2",
       "observed": 1536,
-      "simulated": 1536,
-      "geh": 0.0,
+      "simulated": 1343,
+      "geh": 5.09,
       "role": "fit"
     },
     {
@@ -152,8 +152,8 @@
       "junction": "blumentritt",
       "movement": "5",
       "observed": 1322,
-      "simulated": 1321,
-      "geh": 0.03,
+      "simulated": 1322,
+      "geh": 0.0,
       "role": "fit"
     },
     {

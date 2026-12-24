@@ -39,7 +39,7 @@ NET = Path("data/net/corridor.net.xml")
 #: this model and are reported as such.
 PCU = {"car": 1.0, "motorcycle": 0.5, "jeepney": 1.5, "bus": 2.0, "truck": 2.5, "tricycle": 1.0}
 SATURATION = 1800.0          # PCU per hour of green per lane
-MIN_CYCLE, MAX_CYCLE = 60.0, 150.0
+MIN_CYCLE, MAX_CYCLE = 90.0, 150.0
 MIN_GREEN = 7.0
 #: ratio used when Y approaches 1: Webster's formula diverges there, and
 #: the cycle is held at its maximum instead
@@ -140,16 +140,21 @@ def webster(net, flows: dict[tuple[str, str], float]) -> tuple[str, dict]:
             if best:
                 served[(a, b)] = best[1]
         y = {}
-        # a movement appears once per lane in links; count each pair once
+        # lanes each movement may use (one link per lane), and lanes per approach
+        move_lanes: dict[tuple[str, str], int] = defaultdict(int)
+        for (a, b, n) in links.values():
+            move_lanes[(a, b)] += 1
         for i in green:
             pairs = {(a, b) for (a, b, n) in links.values() if served.get((a, b)) == i}
-            per_edge = defaultdict(float)
-            lanes = {}
+            per_edge: dict[str, float] = defaultdict(float)
+            lanes = {a: n for (a, b, n) in links.values()}
             for (a, b) in pairs:
                 per_edge[a] += flows.get((a, b), 0.0)
-            for (a, b, n) in links.values():
-                lanes[a] = n
-            y[i] = max((per_edge[a] / (lanes[a] * SATURATION) for a in per_edge), default=0.0)
+            # an approach is critical either as a whole or through one
+            # movement squeezed into few lanes (a left turn from one lane)
+            by_edge = max((per_edge[a] / (lanes[a] * SATURATION) for a in per_edge), default=0.0)
+            by_move = max((flows.get(m, 0.0) / (move_lanes[m] * SATURATION) for m in pairs), default=0.0)
+            y[i] = max(by_edge, by_move)
 
         Y = sum(y.values())
         if Y <= 0:

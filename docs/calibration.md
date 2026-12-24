@@ -10,56 +10,98 @@ transcribed in `data/mmda/` and checked against every total printed on the sheet
 movements map onto the network. Two more are tiny and have no matching turn in the OSM map.
 
 ## Demand (`pipeline/mmda_demand.py`)
-- **Route pool:** random arterial-to-arterial trips plus routes forced through each counted turn.
-  Routes longer than 1.25× the shortest path are dropped. Without that limit, routeSampler chose
-  loops through all three junctions; the median route was 1.8× the shortest path and the network
-  jammed.
-- **Fitting:** routeSampler is run separately for each class (car/taxi/UV, motorcycle, jeepney,
-  bus, truck/trailer, tricycle). The demand fits 22 of 23 counts exactly. The one miss is Lerma
-  movement 9 (Quezon Blvd → N. Reyes right turn, 88 vehicles/h), for which no plausible route
-  exists in the pool.
-- **Vehicle mix:** this now comes from the counts. Motorcycles are about 48%, up from the 32%
-  guessed before.
+- **Route pool:** random arterial-to-arterial trips, plus routes forced through every counted
+  turn. Every route must be within 1.25× the shortest path between its ends. Without that limit,
+  routeSampler chose loops through all three junctions, and the network jammed.
+- **Uncounted turns:** turns that exist at a counted junction but are missing from MMDA's sheet
+  are pinned to zero. Otherwise routeSampler sent traffic through them, for example enough left
+  turns from Blumentritt onto España to earn a protected phase, and they took green time from the
+  movements that were counted.
+- **Fitting:** routeSampler is run separately for each vehicle class (car/taxi/UV, motorcycle,
+  jeepney, bus, truck/trailer, tricycle). All 23 counted movements are matched.
+- **Vehicle mix:** taken from the counts. Motorcycles are about 48%, up from the 32% guessed
+  before.
 
 ## Signals (`pipeline/signal_timing.py`)
 No field signal plans were available.
-- Every signal is retimed with Webster's method from the demand that crosses it, using PCUs of
+- Every signal is retimed with Webster's method from the demand crossing it, using PCUs of
   1.0/0.5/1.5/2.0/2.5/1.0 for car/motorcycle/jeepney/bus/truck/tricycle.
+- The critical ratio of a phase is the larger of two values: approach flow divided by approach
+  lanes, and any single movement's flow divided by the lanes that movement can use. The second
+  catches a heavy left turn made from a single lane.
+- Cycles are kept between 90 and 150 s.
 - A permissive left carrying over 300 PCU/h gets a leading protected phase. This applies, for
-  example, to España SB → Lacson, about 1,100 vehicles/h.
+  example, to España SB → Lacson.
 
 ## Driver behaviour
 These parameters were chosen on España southbound in isolation:
 - SUMO defaults carried at most about 2,300 vehicles/h through the signals.
-- The calibrated set carries about 3,200 vehicles/h. It uses τ = 0.6 s, halved gaps,
-  motorcycles sharing lanes (sublane model, `--lateral-resolution 0.8`), and assertive
-  junction behaviour.
+- The calibrated set carries about 3,200 vehicles/h. It uses τ = 0.6 s, halved gaps, motorcycles
+  sharing lanes (sublane model, `--lateral-resolution 0.8`), small accepted gaps at unsignalised
+  turns, and moving off just after red.
+- Drivers do not enter a junction box they cannot leave. Allowing it locked España–Lacson with
+  vehicles from four directions stopped inside the box.
 
 ## Results
-GEH < 5 is the usual acceptance target, required for at least 85% of movements.
+GEH < 5 is the usual acceptance target, required for at least 85% of movements. Each figure is
+over the 23 counted movements.
 
-| Demand | Movements with GEH < 5 | Mean GEH |
-|---|---|---|
-| 50% of AM peak (calibration) | 87% (20/23) | 1.77 |
-| 50% of PM peak (validation; driver and signal method fixed from AM) | 87% (20/23) | 1.88 |
-| 70% of AM peak | 74% | — |
-| 100% of AM peak | 43–48% | ~11 |
+| Demand (share of counted peak hour) | Seeds | Movements with GEH < 5 | Mean GEH |
+|---|---|---|---|
+| 50% AM (calibration) | 3 | 23/23 on every seed | 0.30–0.33 |
+| 50% PM (validation; method fixed on AM) | 1 | 22/23 (96%) | 0.50 |
+| 60% AM | 3 | 21, 21, 18 | 0.71–2.49 |
+| 70% AM | 2 | 19, 19 | 1.96–2.27 |
+| 100% AM | 1 | 13 | 8.9 |
 
-The movements that fail at 50% demand:
-- Lerma 9, which has no route in the pool.
-- A.H. Lacson Avenue through traffic in both directions, which reaches about 60% of the count
-  because España–Lacson locks up with vehicles from four directions stopped inside the junction.
+The official reports are in `data/out/validation_{AM,PM}_lerma-lacson-blumentritt_x0.5.json`.
 
 ## Reading
-At half the counted peak, the model reproduces the turning pattern at all three junctions, and
-it does so in both peaks. At the full counted peak, it cannot move the traffic MMDA counted:
-- España southbound alone needs about 4,300 vehicles/h at Lacson. The calibrated model carries
-  about 3,200.
-- Real throughput depends on motorcycle filtering and lane discipline that a lane-based model
-  only partly represents.
+- The model reproduces the turning counts at all three junctions at half the counted peak hour.
+  It is robust across seeds, and it carries over to the PM peak.
+- Above about 60%, the A.H. Lacson Avenue through movements and España northbound through at
+  Blumentritt fall short first.
+- At the full counted peak, the OSM-based network cannot move the traffic MMDA counted:
+  - España southbound alone needs about 4,300 vehicles/h at Lacson. The calibrated model
+    carries about 3,200.
+  - Real throughput relies on motorcycle filtering and lane discipline that a lane-based model
+    only partly represents.
+- Experiments therefore run at 50% of the counted peak (calibrated), and at higher levels
+  reported as stress tests.
 
-## Next
-- Remove the España–Lacson deadlock and add the missing Lerma route.
-- Raise the demand level that passes GEH, aiming for 70% of the peak or more.
-- Run the routing experiments at the highest calibrated level and at the scaled multiples
-  (0.8× to 1.3× of it), and state the scale in the paper.
+## Experiments on the calibrated demand
+Commands:
+- `python -m pipeline.run_scenarios --scenario <name> --demand mmda --level 0.5 --penetration 0.3 --seed <s>`
+- `python -m pipeline.mmda_evaluate data/out/AM_x0.5_p0.3_s*`
+
+Setup:
+- A share of cars and motorcycles use the app (`--penetration`). Their ids start with `app_`,
+  and only they are routed.
+- Everyone else, and every jeepney, bus, truck and tricycle, keeps the route the counts implied.
+- `fixed` is the no-app baseline.
+
+First runs at 50% AM, 30% penetration. These are total vehicle-hours over the whole population;
+unfinished trips are in brackets.
+
+| Seed | fixed (no app) | UE (selfish app) | Hive | UE + live reroute | Hive + live reroute |
+|---|---|---|---|---|---|
+| 11 | 604.6 (272) | 726.9 (306) | 570.4 (61) | 711.8 (165) | 740.2 (283) |
+| 12 | 863.0 (606) | 576.9 (53) | 616.0 (116) | 632.6 (151) | 610.2 (138) |
+| 13 | 612.4 (309) | 551.0 (51) | 721.6 (203) | 598.0 (53) | 634.9 (171) |
+| Mean | 693.3 | 618.3 | 636.0 | 647.5 | 661.8 |
+
+**Reading:**
+- On the calibrated demand, differences between seeds (about 550 to 860 vehicle-hours) are larger
+  than differences between rules. Each run's outcome is set mostly by whether and where a
+  junction locks up. The number of unfinished trips ranges from 51 to 606 for the same rule.
+- With 3 seeds, no rule is distinguishable from another. Every app rule averages below the no-app
+  baseline.
+- Hive's advantage on the synthetic demand (all vehicles on the app, 16 OD pairs) is not yet
+  shown here.
+
+**Next:**
+- 30 seeds per condition, to get the means and paired differences.
+- Junction lock-ups are rare events that need many seeds.
+- Penetration levels 10–100% and demand levels 0.4–0.6.
+- Check the corridor sets discovered for the 27 MMDA OD pairs. Some may route through residential
+  streets.

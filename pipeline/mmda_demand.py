@@ -110,18 +110,15 @@ CLASSES: dict[str, list[str]] = {
 #: before; bus, truck and tricycle are new because the counts show them.
 #: Driver behaviour common to every type, calibrated on España (see
 #: docs/calibration.md): shorter reaction time and gaps than SUMO's
-#: defaults, assertive lane changing, and drivers who accept small gaps at
-#: unsignalised turns, and who enter a junction box before it is clear and
-#: just after red, as España drivers do. Box-blocking has a cost the model
-#: shows too: above about half the counted peak, España-Lacson locks with
-#: vehicles from four directions stopped inside it. Without it the fit
-#: was worse (70% of the AM peak: 65% of movements within GEH 5 instead
-#: of 74%).
-#: With SUMO's defaults España southbound carried at most about 2,300
-#: vehicles an hour; with these and motorcycles sharing lanes it carries
-#: about 3,200.
-DRIVER = ('tau="0.6" impatience="1" jmTimegapMinor="0.3" jmIgnoreKeepClearTime="5" '
-          'jmDriveAfterRedTime="1" lcSublane="2" lcPushy="0.5"')
+#: defaults, assertive lane changing, drivers who accept small gaps at
+#: unsignalised turns and keep going just after the light turns red. With
+#: SUMO's defaults España southbound carried at most about 2,300 vehicles
+#: an hour; with these and motorcycles sharing lanes it carries about
+#: 3,200. Drivers do not enter a junction box they cannot leave: letting
+#: them (jmIgnoreKeepClearTime) locked España-Lacson solid above half the
+#: counted peak, with vehicles from four directions stopped inside it.
+DRIVER = ('tau="0.6" impatience="1" jmTimegapMinor="0.3" jmDriveAfterRedTime="1" '
+          'lcSublane="2" lcPushy="0.5"')
 
 #: Vehicle types. Motorcycles and tricycles are given real widths so that,
 #: with SUMO's sublane model (run with --lateral-resolution 0.8), they share
@@ -175,19 +172,46 @@ def load_counts(period: str) -> dict[str, dict[str, dict[str, int]]]:
 # 1. Turn-count files
 # --------------------------------------------------------------------------
 
-def write_turns(period: str, junctions: list[str], horizon: int) -> dict[str, Path]:
+#: Signal at each counted junction; every turn it controls that MMDA did not
+#: count is a turn nobody made during the count.
+JUNCTION_TLS = {"lerma": "cluster_1124655504", "lacson": "cluster_104977310", "blumentritt": "cluster_130167616"}
+_UNCOUNTED: dict[str, list[tuple[str, str]]] = {}
+
+
+def uncounted_turns(junction: str) -> list[tuple[str, str]]:
+    """Turns possible in the network at a counted junction but absent from the count.
+
+    MMDA's sheets list every movement observed, so a turn missing from the
+    sheet carried no traffic. Without pinning these to zero, routeSampler
+    is free to send traffic through them (it sent enough left turns from
+    Blumentritt onto España to earn a protected phase), which takes green
+    time from the movements that were counted.
+    """
+    if junction not in _UNCOUNTED:
+        import sumolib
+        net = sumolib.net.readNet(str(NET), withPrograms=True)
+        tls = next(t for t in net.getTrafficLights() if t.getID().startswith(JUNCTION_TLS[junction]))
+        counted = set(JUNCTIONS[junction]["moves"].values())
+        pairs = {(i.getEdge().getID(), o.getEdge().getID()) for i, o, _ in tls.getConnections()}
+        _UNCOUNTED[junction] = sorted(pairs - counted)
+    return _UNCOUNTED[junction]
+
+
+def write_turns(period: str, junctions: list[str], horizon: int, work: Path = OUT) -> dict[str, Path]:
     """One edgeRelation file per vehicle class, for the junctions listed."""
     counts = load_counts(period)
-    OUT.mkdir(parents=True, exist_ok=True)
+    work.mkdir(parents=True, exist_ok=True)
     paths = {}
     for cls in CLASSES:
-        p = OUT / f"turns_{period}_{cls}_{'-'.join(junctions)}.xml"
+        p = work / f"turns_{period}_{cls}_{'-'.join(junctions)}.xml"
         with p.open("w") as fh:
             fh.write(f'<data>\n  <interval id="{period}" begin="0" end="{horizon}">\n')
             for j in junctions:
                 for mv, (a, b) in JUNCTIONS[j]["moves"].items():
                     n = counts[j].get(mv, {}).get(cls, 0)
                     fh.write(f'    <edgeRelation from="{a}" to="{b}" count="{n}"/>  <!-- {j} {mv} -->\n')
+                for a, b in uncounted_turns(j):
+                    fh.write(f'    <edgeRelation from="{a}" to="{b}" count="0"/>  <!-- {j} not counted -->\n')
             fh.write("  </interval>\n</data>\n")
         paths[cls] = p
     return paths
@@ -282,39 +306,57 @@ def _endpoints(net) -> list[str]:
 
 
 def _via_routes(per_move: int, seed: int) -> set[tuple[str, ...]]:
-    """Routes forced through each counted movement.
+    """Plausible routes forced through each counted movement.
 
-    Shortest paths between random fringe edges almost never make some of
-    the counted turns (a right turn into N. Reyes, say), so the sampler
-    would have nothing to match those counts with. For every movement this
-    adds paths fringe -> from-edge -> to-edge -> fringe.
+    Shortest paths between random endpoints almost never make some of the
+    counted turns (the right turn from Lerma into N. Reyes, say), so the
+    sampler would have nothing to match those counts with. For every
+    movement this finds every endpoint that can reach its from-edge and
+    every endpoint reachable from its to-edge, then keeps pairs whose
+    combined path is within MAX_DETOUR of their own shortest path: routes
+    a driver would actually take through that turn.
     """
     import sumolib
     net = sumolib.net.readNet(str(NET))
     rng = random.Random(seed)
     ends = [net.getEdge(e) for e in _endpoints(net)]
-    fringe = [e for e in ends if not e.getIncoming() or not e.getOutgoing()]
-    # mostly from the boundary, some from arterials inside the area
-    srcs = [e for e in fringe if e.getOutgoing()] * 4 + [e for e in ends if e.getOutgoing()]
-    dsts = [e for e in fringe if e.getIncoming()] * 4 + [e for e in ends if e.getIncoming()]
+    length = lambda path: sum(e.getLength() for e in path)
+    direct: dict[tuple[str, str], float | None] = {}
+
+    def shortest(s, d) -> float | None:
+        key = (s.getID(), d.getID())
+        if key not in direct:
+            p, _ = net.getShortestPath(s, d, vClass="passenger")
+            direct[key] = length(p) if p else None
+        return direct[key]
+
     out: set[tuple[str, ...]] = set()
     for spec in JUNCTIONS.values():
         for a, b in spec["moves"].values():
             ea, eb = net.getEdge(a), net.getEdge(b)
+            into = {}
+            for s in ends:
+                p, _ = net.getShortestPath(s, ea, vClass="passenger")
+                if p:
+                    into[s.getID()] = p
+            outof = {}
+            for d in ends:
+                p, _ = net.getShortestPath(eb, d, vClass="passenger")
+                if p:
+                    outof[d.getID()] = p
+            pairs = [(s, d) for s in into for d in outof if s != d]
+            rng.shuffle(pairs)
             got = 0
-            for _ in range(per_move * 8):
+            for s, d in pairs:
                 if got >= per_move:
                     break
-                s, d = rng.choice(srcs), rng.choice(dsts)
-                p1, c1 = net.getShortestPath(s, ea, vClass="passenger")
-                p2, c2 = net.getShortestPath(eb, d, vClass="passenger")
-                if not p1 or not p2:
-                    continue
-                r = [e.getID() for e in p1] + [e.getID() for e in p2]
+                r = [e.getID() for e in into[s]] + [e.getID() for e in outof[d]]
                 if len(set(r)) != len(r):      # no loops
                     continue
-                out.add(tuple(r))
-                got += 1
+                ref = shortest(net.getEdge(s), net.getEdge(d))
+                if ref and length(into[s]) + length(outof[d]) <= MAX_DETOUR * ref:
+                    out.add(tuple(r))
+                    got += 1
     return out
 
 
@@ -326,7 +368,8 @@ def _allowed(net, edges: list[str], vclass: str) -> bool:
     return all(net.getEdge(e).allows(vclass) for e in edges)
 
 
-def sample(period: str, fit: list[str], horizon: int, seed: int, scale: float = 1.0) -> Path:
+def sample(period: str, fit: list[str], horizon: int, seed: int, scale: float = 1.0,
+           out_path: Path | None = None) -> Path:
     """Run routeSampler once per vehicle class and merge the results.
 
     Each class gets its own pool, restricted to routes its vClass may use,
@@ -338,7 +381,11 @@ def sample(period: str, fit: list[str], horizon: int, seed: int, scale: float = 
     vclass_of = {"car": "passenger", "motorcycle": "motorcycle", "jeepney": "bus",
                  "bus": "bus", "truck": "truck", "tricycle": "motorcycle"}
     pool = [(r.id, r.edges.split()) for r in sumolib.xml.parse_fast(str(OUT / "pool.rou.xml"), "route", ["id", "edges"])]
-    turns = write_turns(period, fit, horizon)
+    # intermediate files go in their own folder so several samples can run at once
+    import tempfile
+    OUT.mkdir(parents=True, exist_ok=True)
+    work = Path(tempfile.mkdtemp(prefix="sample_", dir=OUT))
+    turns = write_turns(period, fit, horizon, work)
     if scale != 1.0:
         for p in turns.values():
             txt = p.read_text()
@@ -348,14 +395,14 @@ def sample(period: str, fit: list[str], horizon: int, seed: int, scale: float = 
     tools = sumo_tools()
     vehicles: list[tuple[float, str, str, str]] = []
     for cls, tfile in turns.items():
-        cpool = OUT / f"pool_{cls}.rou.xml"
+        cpool = work / f"pool_{cls}.rou.xml"
         with cpool.open("w") as fh:
             fh.write("<routes>\n")
             for rid, edges in pool:
                 if _allowed(net, edges, vclass_of[cls]):
                     fh.write(f'  <route id="{rid}" edges="{" ".join(edges)}"/>\n')
             fh.write("</routes>\n")
-        out = OUT / f"sampled_{period}_{cls}.rou.xml"
+        out = work / f"sampled_{period}_{cls}.rou.xml"
         res = subprocess.run([
             sys.executable, str(tools / "routeSampler.py"), "-r", str(cpool), "-t", str(tfile),
             "-o", str(out), "--seed", str(seed), "--optimize", "full", "--min-count", "1", "--minimize-vehicles", str(MINIMIZE),
@@ -372,7 +419,7 @@ def sample(period: str, fit: list[str], horizon: int, seed: int, scale: float = 
     # (a counted peak hour is already the peak) but jitter ties
     vehicles.sort(key=lambda v: (v[0], rng.random()))
     tag = f"{period}_{'-'.join(fit)}" + (f"_x{scale:g}" if scale != 1.0 else "")
-    path = OUT / f"mmda_{tag}.rou.xml"
+    path = out_path or OUT / f"mmda_{tag}.rou.xml"
     with path.open("w") as fh:
         fh.write("<routes>\n" + VTYPES)
         for depart, vid, cls, edges in vehicles:
@@ -383,6 +430,8 @@ def sample(period: str, fit: list[str], horizon: int, seed: int, scale: float = 
     for v in vehicles:
         mix[v[2]] += 1
     print(f"wrote {path}: {len(vehicles)} vehicles " + ", ".join(f"{k} {n}" for k, n in sorted(mix.items())))
+    import shutil
+    shutil.rmtree(work, ignore_errors=True)
     return path
 
 

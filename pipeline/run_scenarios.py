@@ -392,6 +392,9 @@ class CorridorController:
         # so a vehicle must be assigned within the group it departed from.
         self.groups = data.get("groups") or [data]
         self.destination = data["destination"]
+        # With MMDA demand only app users (ids starting "app_") are routed;
+        # everyone else keeps the route the counts implied.
+        self.app_only = bool(data.get("app_only"))
         self.routes: list[list[tuple[str, ...]]] = []
         self.t0: list[list[float]] = []
         self.capacity: list[list[float]] = []
@@ -500,8 +503,13 @@ class CorridorController:
         self._time[gi][i] = t + max(0.3, self.BPR_N * (t - self.t0[gi][i]) / n_now)
         self._loads[gi][i] += 1.0
 
+    def is_app(self, vid: str) -> bool:
+        return not self.app_only or vid.startswith("app_")
+
     def assign(self, traci, vid: str) -> None:
         """Place one vehicle on a corridor within its own entry group."""
+        if not self.is_app(vid):
+            return
         try:
             route = traci.vehicle.getRoute(vid)
             key = (route[0], route[-1])
@@ -653,6 +661,8 @@ class HiveRerouteController(CorridorController):
             return cache[e]
 
         for vid in traci.vehicle.getIDList():
+            if not self.is_app(vid):
+                continue
             if self._switches.get(vid, 0) >= self.MAX_SWITCHES:
                 continue
             if now - self._last_switch.get(vid, -1e9) < self.COOLDOWN_S:
@@ -964,12 +974,19 @@ def run(
     fcd_period: float = 0.5,
     obstacles=None,
     clearance: int = 600,
+    mmda: dict | None = None,
+    tag: str = "",
 ) -> dict[str, Path]:
     """Run one scenario headless and return the paths of its outputs.
 
     `obstacles` is a path, JSON string or list of obstacle dicts (see
     pipeline.obstacles). When given, they are applied through TraCI during
     the run, so their effect is in the trajectories rather than drawn on top.
+
+    `mmda` takes the paths written by pipeline.mmda_scenario.build: the
+    calibrated España demand (with app users marked), their corridor sets
+    and demand-sized signal plans. `n_vehicles` is then ignored, and `tag`
+    names the output folder so several demand levels can sit side by side.
 
     `clearance` is how long the run continues after the demand window so
     vehicles already in the network can finish. Comparisons between rules
@@ -979,13 +996,20 @@ def run(
     import traci
     from pipeline import obstacles as obstacle_model
 
-    out_dir = OUT / scenario.name
+    out_dir = OUT / (f"{tag}/{scenario.name}" if tag else scenario.name)
     out_dir.mkdir(parents=True, exist_ok=True)
 
     routes = out_dir / "demand.rou.xml"
     corridors_path = Path("data/net/corridors.json")
     od = None
-    if scenario.routing.startswith("corridor"):
+    if mmda is not None:
+        if scenario.routing in ("corridor_marl", "corridor_hive_marl") or not (
+                scenario.routing.startswith("corridor") or scenario.routing == "shortest"):
+            sys.exit(f"{scenario.name}: MMDA demand runs support the corridor scenarios and 'fixed' only")
+        import shutil
+        shutil.copy(mmda["routes"], routes)
+        corridors_path = Path(mmda["corridors"])
+    elif scenario.routing.startswith("corridor"):
         if not corridors_path.exists():
             sys.exit(
                 "Corridor scenarios need data/net/corridors.json. "
@@ -994,10 +1018,15 @@ def run(
         cdata = json.loads(corridors_path.read_text())
         groups = cdata.get("groups") or [cdata]
         od = [(g["origin"], g["destination"]) for g in groups]
-    generate_demand(net_path, routes, n_vehicles, horizon, seed, od=od)
+    if mmda is None:
+        generate_demand(net_path, routes, n_vehicles, horizon, seed, od=od)
 
     tls_add = out_dir / "tls.add.xml"
-    write_tls_override(net_path, tls_add, scenario.tls_type)
+    if mmda is not None:
+        import shutil
+        shutil.copy(mmda["signals"], tls_add)
+    else:
+        write_tls_override(net_path, tls_add, scenario.tls_type)
 
     # Log every signal change so the driver view can show the real light a
     # vehicle faces (pack.pack_driver_data reads this).
@@ -1038,6 +1067,10 @@ def run(
         "--duration-log.statistics",
         "--waiting-time-memory", "10000",
     ]
+    if mmda is not None:
+        # motorcycles share lanes in the calibrated model (docs/calibration.md)
+        from pipeline.mmda_demand import SUMO_OPTIONS
+        cmd += [o for o in SUMO_OPTIONS if o not in ("--step-length", "0.5")]
 
     needs_traci = scenario.routing != "shortest" or obs_ctl is not None
     if not needs_traci:
@@ -1102,12 +1135,28 @@ def main() -> None:
     parser.add_argument("--obstacles", type=Path, default=None,
                         help="JSON file of roadside obstacles (see pipeline/obstacles.py)")
     parser.add_argument("--fcd-period", type=float, default=0.5)
+    parser.add_argument("--demand", choices=["synthetic", "mmda"], default="synthetic",
+                        help="synthetic: the earlier 16-OD trips; mmda: calibrated España demand")
+    parser.add_argument("--period", choices=["AM", "PM"], default="AM", help="mmda: count period")
+    parser.add_argument("--level", type=float, default=0.5,
+                        help="mmda: share of the counted peak hour (calibrated up to 0.5)")
+    parser.add_argument("--penetration", type=float, default=0.3,
+                        help="mmda: share of cars and motorcycles that use the app")
+    parser.add_argument("--clearance", type=int, default=600)
     args = parser.parse_args()
+
+    mmda, tag, horizon = None, "", args.horizon
+    if args.demand == "mmda":
+        from pipeline import mmda_scenario
+        mmda = mmda_scenario.build(args.period, args.level, args.penetration, args.seed)
+        tag = mmda["dir"].name
+        horizon = 3600
 
     targets = list(SCENARIOS.values()) if args.all else [SCENARIOS[args.scenario]]
     for scenario in targets:
-        run(scenario, args.vehicles, args.horizon, args.seed, args.net,
-            fcd_period=args.fcd_period, obstacles=args.obstacles)
+        run(scenario, args.vehicles, horizon, args.seed, args.net,
+            fcd_period=args.fcd_period, obstacles=args.obstacles,
+            clearance=args.clearance, mmda=mmda, tag=tag)
 
 
 if __name__ == "__main__":

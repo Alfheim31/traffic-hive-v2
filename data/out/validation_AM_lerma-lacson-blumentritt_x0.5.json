@@ -4,19 +4,19 @@
   "routes": "data/demand/mmda_AM_lerma-lacson-blumentritt_x0.5.rou.xml",
   "seed": 11,
   "network_state_at_end": {
-    "inserted": 4193.0,
-    "running": 2037.0,
-    "waiting": 423.0,
-    "ended": 2156.0,
-    "meanTravelTime": 633.97
+    "inserted": 4965.0,
+    "running": 709.0,
+    "waiting": 98.0,
+    "ended": 4256.0,
+    "meanTravelTime": 395.92
   },
   "summary": {
     "fit": {
       "movements": 23,
-      "share_geh_below_5": 0.87,
-      "mean_geh": 1.77,
+      "share_geh_below_5": 1.0,
+      "mean_geh": 0.33,
       "observed_total": 11189,
-      "simulated_total": 10298
+      "simulated_total": 10992
     }
   },
   "movements": [
@@ -48,8 +48,8 @@
       "junction": "lerma",
       "movement": "9",
       "observed": 44,
-      "simulated": 0,
-      "geh": 9.38,
+      "simulated": 44,
+      "geh": 0.0,
       "role": "fit"
     },
     {
@@ -112,8 +112,8 @@
       "junction": "lacson",
       "movement": "8",
       "observed": 1125,
-      "simulated": 703,
-      "geh": 13.96,
+      "simulated": 1028,
+      "geh": 2.96,
       "role": "fit"
     },
     {
@@ -128,8 +128,8 @@
       "junction": "lacson",
       "movement": "10",
       "observed": 896,
-      "simulated": 473,
-      "geh": 16.17,
+      "simulated": 798,
+      "geh": 3.37,
       "role": "fit"
     },
     {
