@@ -622,6 +622,8 @@ class HiveRerouteController(CorridorController):
     MIN_GAIN_S = 30.0
     COOLDOWN_S = 120.0
     MAX_SWITCHES = 2
+    #: free-flow seconds of new residential street a detour may add (MMDA demand)
+    MINOR_FREE_S = 5.0
 
     def __init__(self, scenario: Scenario, seed: int, corridors_path: Path) -> None:
         super().__init__(scenario, seed, corridors_path)
@@ -632,6 +634,20 @@ class HiveRerouteController(CorridorController):
         self.reroutes = 0
         self.reviews = 0
         self.review_ms: list[float] = []
+        self.rejected_minor = 0
+        # On the MMDA demand a detour may not add residential streets. Logged
+        # on one seed (12): 58% of the reroutes took new residential
+        # streets, they looked about 3 minutes faster because an empty street
+        # reads as free-flowing, and they were not: the turn back onto the
+        # arterial yields, the streets jammed, and the run ended at 850
+        # vehicle-hours against 555 without rerouting.
+        self._minor: set[str] = set()
+        if self.app_only:
+            import sumolib
+            from pipeline.corridors import MAIN_ROAD_TYPES
+            net = sumolib.net.readNet(str(NET))
+            self._minor = {e.getID() for e in net.getEdges()
+                           if e.getFunction() == "" and e.getType() not in MAIN_ROAD_TYPES}
 
     def _free_time(self, traci, edge: str) -> float:
         t = self._free.get(edge)
@@ -688,6 +704,15 @@ class HiveRerouteController(CorridorController):
             except traci.TraCIException:
                 continue
             t_new = sum(edge_time(e) for e in new_rest)
+            if self._minor:
+                old = set(rest)
+                if sum(self._free_time(traci, e) for e in new_rest if e in self._minor and e not in old) > self.MINOR_FREE_S:
+                    self.rejected_minor += 1
+                    try:
+                        traci.vehicle.setRoute(vid, list(rest))
+                    except traci.TraCIException:
+                        pass
+                    continue
             if t_new <= t_rest * (1 - self.MIN_GAIN) and t_rest - t_new >= self.MIN_GAIN_S:
                 self._switches[vid] = self._switches.get(vid, 0) + 1
                 self._last_switch[vid] = now
@@ -714,7 +739,7 @@ class HiveRerouteController(CorridorController):
     def summary(self) -> dict:
         s = super().summary()
         ms = sorted(self.review_ms)
-        s.update({"reroutes": self.reroutes, "reviews": self.reviews,
+        s.update({"reroutes": self.reroutes, "reviews": self.reviews, "rejected_minor_road": self.rejected_minor,
                   "review_ms_median": round(ms[len(ms) // 2], 2) if ms else None,
                   "review_ms_p95": round(ms[int(len(ms) * 0.95)], 2) if ms else None})
         return s

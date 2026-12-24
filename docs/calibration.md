@@ -123,6 +123,46 @@ streets; now they average 9% and 15%. Selfish (UE) vs Hive, 6 seeds, 50% AM, 30%
 python -m pipeline.mmda_batch --seeds 11-40 --level 0.5 --penetration 0.3
 ```
 
+### 30 seeds (run on the MacBook, Dec 24)
+`python -m pipeline.mmda_batch --seeds 11-40 --level 0.5 --penetration 0.3`, giving AM demand at
+50% of the counted peak with 30% of cars and motorcycles on the app.
+
+| Scenario | Veh-h mean | Median | Unfinished | App users' time loss (s) | Others' time loss (s) |
+|---|---|---|---|---|---|
+| fixed (no app) | 760.1 | 685.2 | 625.1 | 279.0 | 274.2 |
+| UE (selfish app) | 702.2 | 639.0 | 363.5 | 173.7 | 279.3 |
+| Hive | 682.5 | 617.9 | 328.1 | 169.9 | 265.5 |
+| UE + live reroute | 653.0 | 619.7 | 238.4 | 171.7 | 261.2 |
+| Hive + live reroute | 708.1 | 679.8 | 444.1 | 182.0 | 262.4 |
+
+Paired comparisons (Wilcoxon signed-rank, n = 30):
+- **Hive vs no app:** 10.2% fewer vehicle-hours, lower in 21/30 seeds, p = 0.045. This is the only
+  significant difference.
+- **Selfish app vs no app:** 7.6% fewer, lower in 20/30 seeds, p = 0.15.
+- **Hive vs selfish app:** 2.8% lower on average, but the median favours selfish; Hive was lower
+  in 12/30 seeds, p = 0.99. No difference.
+- **Hive + reroute vs UE + reroute:** 8.4% higher, lower in 12/30 seeds, p = 0.12.
+
+### Live rerouting on the MMDA demand
+- Every reroute decision was logged on seed 12. 58% of reroutes moved app users onto new
+  residential streets.
+- Those detours looked about 3 minutes faster, because an empty street reads as free-flowing. They
+  were not faster: the turn back onto the arterial has to yield, and the streets jammed. Hive +
+  reroute ended at 850 vehicle-hours, against 555 for Hive without rerouting.
+- Detours on the MMDA demand may now add at most 5 s of free-flow time on new residential streets.
+  This applies to UE + reroute too, since it uses the same controller.
+- Four seeds after the change:
+
+| Seed | UE | Hive | Hive + reroute (before) | Hive + reroute (after) |
+|---|---|---|---|---|
+| 11 | 645.3 | 611.4 | — | 1148.5 (864 unfinished) |
+| 12 | 755.0 | 555.1 | 849.5 | 537.8 |
+| 13 | 710.2 | 1051.4 | — | 558.0 |
+| 14 | 1019.9 | 684.7 | — | 656.0 |
+
+The change helps on three seeds out of four. Seed 11 locked up anyway. Junction lock-ups are still
+the dominant source of variance, and the reroute scenarios need the 30-seed rerun.
+
 **Next:**
 - 30 seeds per condition (`pipeline.mmda_batch`), to get the means and paired differences.
 - Junction lock-ups are rare events that need many seeds.
