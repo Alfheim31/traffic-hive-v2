@@ -149,8 +149,8 @@ Paired comparisons (Wilcoxon signed-rank, n = 30):
 - Those detours looked about 3 minutes faster, because an empty street reads as free-flowing. They
   were not faster: the turn back onto the arterial has to yield, and the streets jammed. Hive +
   reroute ended at 850 vehicle-hours, against 555 for Hive without rerouting.
-- Detours on the MMDA demand may now add at most 5 s of free-flow time on new residential streets.
-  This applies to UE + reroute too, since it uses the same controller.
+- As a test, detours on the MMDA demand were limited to at most 5 s of free-flow time on new
+  residential streets. This applied to UE + reroute too, since it uses the same controller.
 - Four seeds after the change:
 
 | Seed | UE | Hive | Hive + reroute (before) | Hive + reroute (after) |
@@ -160,8 +160,39 @@ Paired comparisons (Wilcoxon signed-rank, n = 30):
 | 13 | 710.2 | 1051.4 | — | 558.0 |
 | 14 | 1019.9 | 684.7 | — | 656.0 |
 
-The change helps on three seeds out of four. Seed 11 locked up anyway. Junction lock-ups are still
-the dominant source of variance, and the reroute scenarios need the 30-seed rerun.
+The change helped on three seeds out of four. Seed 11 locked up anyway.
+
+**The 30-seed rerun reversed this, and the change was removed.**
+
+| Scenario | Before the change | With the change |
+|---|---|---|
+| UE + reroute | 653.0 veh-h (238 unfinished) | 757.6 (454) |
+| Hive + reroute | 708.1 (444) | 720.4 (378) |
+
+- With the change, Hive + reroute was 4.9% below UE + reroute (lower in 15/30 seeds, p = 0.87).
+- Neither rerouting rule beat its rule without rerouting. Non-users lost more time with either
+  rerouting rule (294–320 s against 266–279 s).
+- The 4-seed check was misleading, a direct lesson in this demand's seed variance.
+- **Conclusion:** live rerouting does not help on the calibrated demand when there is no incident.
+  Its value on the synthetic network came with obstacles, which is the case still to test on the
+  MMDA demand.
+
+### Penetration sweep (30 seeds each, 50% AM)
+Veh-h difference, with the share of seeds where the rule was lower in brackets.
+
+| App use | Hive vs UE | Hive vs no app | UE vs no app |
+|---|---|---|---|
+| 10% | −0.4% (15/30, p 0.75) | −3.1% (p 0.69) | −2.7% (p 0.64) |
+| 30% | −2.8% (12/30, p 0.99) | **−10.2% (p 0.045)** | −7.6% (p 0.15) |
+| 60% | −4.2% (15/30, p 0.34); unfinished 90 vs 130 | **−19.2% (26/30, p < 0.001)** | **−15.6% (p 0.003)** |
+| 100% | +3.1% (12/30, p 0.50) | −5.9% (p 0.72) | −8.8% (p 0.36) |
+
+**Reading:**
+- Routing guidance reduces total travel time on the calibrated demand, most at 60% adoption.
+- Hive's system-aware pricing adds 0–4% over selfish guidance, which is not statistically
+  significant. At 100% adoption, both rules lose most of the benefit.
+- The no-app runs are the same demand in every batch, yet their 30-seed mean ranged from 751 to 817
+  veh-h, about ±4% from lock-ups alone. Differences under about 8% are inside that noise.
 
 **Next:**
 - 30 seeds per condition (`pipeline.mmda_batch`), to get the means and paired differences.
