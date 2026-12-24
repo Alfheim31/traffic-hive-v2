@@ -48,8 +48,9 @@ def evaluate_run(run: Path) -> dict:
             out[f"{g}_duration_s"] = round(statistics.mean(d for d, _ in v), 1)
             out[f"{g}_timeloss_s"] = round(statistics.mean(l for _, l in v), 1)
     allv = [x for v in groups.values() for x in v]
-    out["duration_s"] = round(statistics.mean(d for d, _ in allv), 1)
-    out["timeloss_s"] = round(statistics.mean(l for _, l in allv), 1)
+    if allv:
+        out["duration_s"] = round(statistics.mean(d for d, _ in allv), 1)
+        out["timeloss_s"] = round(statistics.mean(l for _, l in allv), 1)
     return out
 
 
@@ -58,7 +59,8 @@ def main() -> None:
     table: dict[str, list[dict]] = defaultdict(list)
     for f in folders:
         for sc in ORDER:
-            if (f / sc / "summary.xml").exists():
+            from pipeline.mmda_batch import finished
+            if finished(f / sc):
                 r = evaluate_run(f / sc)
                 table[sc].append(r)
                 (f / sc / "mmda_eval.json").write_text(json.dumps(r, indent=2))

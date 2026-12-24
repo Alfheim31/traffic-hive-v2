@@ -45,6 +45,20 @@ def _seeds(spec: str) -> list[int]:
     return out
 
 
+def finished(run: Path) -> bool:
+    """True if SUMO ran to the end: its summary file is closed.
+
+    A run stopped part-way (Ctrl+C, the Mac sleeping) leaves a summary.xml
+    that is cut off, so the existence of the file is not enough.
+    """
+    f = run / "summary.xml"
+    if not f.exists():
+        return False
+    with f.open("rb") as fh:
+        fh.seek(max(0, f.stat().st_size - 200))
+        return b"</summary>" in fh.read()
+
+
 def _run(scenario: str, period: str, level: float, pen: float, seed: int,
          eta: float | None = None, teleport: int = 300) -> tuple[str, int, int]:
     cmd = [sys.executable, "-m", "pipeline.run_scenarios", "--scenario", scenario, "--demand", "mmda",
@@ -100,7 +114,11 @@ def main() -> None:
                         e = eta if sc.startswith("hive") else None   # eta only changes Hive
                         suffix = variant_suffix(e, None, a.teleport)
                         job = (sc, a.period, level, pen, seed, e, a.teleport)
-                        if not (OUT / (paths["dir"].name + suffix) / sc / "summary.xml").exists() and job not in jobs:
+                        run = OUT / (paths["dir"].name + suffix) / sc
+                        if not finished(run) and job not in jobs:
+                            if run.exists():
+                                import shutil
+                                shutil.rmtree(run)   # cut off by an interruption: run it again
                             jobs.append(job)
     print(f"{len(jobs)} runs to do with {a.workers} workers")
     with ProcessPoolExecutor(max_workers=a.workers) as pool:
@@ -121,7 +139,7 @@ def main() -> None:
                 for seed in seeds:
                     suffix = variant_suffix(eta if sc.startswith("hive") else None, None, a.teleport)
                     run = OUT / f"{a.period}_x{level:g}_p{pen:g}_s{seed}{suffix}" / sc
-                    if (run / "summary.xml").exists():
+                    if finished(run):
                         rs.append(evaluate_run(run))
                 rows[sc] = rs
                 vh[sc] = [r["vehicle_hours"] for r in rs]
