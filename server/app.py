@@ -330,6 +330,12 @@ from server.live import router as live_router  # noqa: E402
 
 api.include_router(live_router)
 
+# Driver-in-the-loop mode: a tester drives one car on Traffic Hive's advice
+# (server/drive.py), at /hive-out/drive.html.
+from server.drive import router as drive_router  # noqa: E402
+
+api.include_router(drive_router)
+
 if HIVE_OUT.exists():
     api.mount("/hive-out", StaticFiles(directory=str(HIVE_OUT), html=True), name="hive-out")
 

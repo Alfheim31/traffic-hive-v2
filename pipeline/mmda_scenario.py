@@ -36,6 +36,10 @@ from pipeline import corridors, mmda_demand, signal_timing
 FIT = ["lerma", "lacson", "blumentritt"]
 APP_CLASSES = ("car", "motorcycle")
 OUT = Path("data/demand/scenario")
+#: Search-cost factor on residential streets when finding an app user's
+#: alternatives (pipeline.corridors.discover). Without it the second and
+#: third corridors ran 30-50% along residential streets.
+MINOR_PENALTY = 3.0
 
 
 def build(period: str, level: float, penetration: float, seed: int, k: int = 3) -> dict[str, Path]:
@@ -73,7 +77,7 @@ def build(period: str, level: float, penetration: float, seed: int, k: int = 3) 
 
     groups = []
     for o, d in sorted(app_ods):
-        g = corridors.discover(mmda_demand.NET, k, o, d, _net=net)
+        g = corridors.discover(mmda_demand.NET, k, o, d, _net=net, minor_penalty=MINOR_PENALTY)
         if g["count"] >= 1:
             groups.append(g)
     cpath = out / "corridors.json"

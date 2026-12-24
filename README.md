@@ -117,6 +117,8 @@ Against today's selfish routing, Hive + live rerouting cuts total time by **18.5
 
 **Real time.** `python -m server.app --serve`, then open `http://localhost:8000/hive-out/live.html`. SUMO runs live, with selfish routing and Hive side by side on the same traffic. Click the map to drop an obstacle on both, or drop all twelve España obstacles at once. The page reports each controller's decision time. Hive averaged 28 ms per half-second simulation step, and even its slowest steps (95th percentile) stayed under 275 ms, where real time allows 500 ms.
 
+**Drive it yourself.** Open `http://localhost:8000/hive-out/drive.html`, press **Start**, then **Drive a car** (or click one on the Hive map). You set the speed and may take any turn; Hive recommends a route, recalculates it while you drive, turn or wait, and at the end compares your trip with the same car on the selfish app. Details: [`docs/driver-in-the-loop.md`](docs/driver-in-the-loop.md).
+
 </details>
 
 <details>
@@ -395,6 +397,10 @@ Absent vehicles are encoded `x = y = -32768`. `flags` bit 0 marks a stopped vehi
 - [x] Retrain and re-evaluate MARL on the OSM-built network, 10 seeds
 - [x] Live en-route rerouting (`hive_reroute_corridor`), evaluated on 10 seeds against selfish and app-style rerouting
 - [x] Real-time digital-twin mode: live SUMO stream, side-by-side rules, obstacles placed during the run
+- [x] MMDA counts transcribed (AADT 2020–2024, three España junctions) and the demand calibrated against them: GEH < 5 on 23/23 movements at half the counted AM peak, 22/23 on the PM peak ([`docs/calibration.md`](docs/calibration.md))
+- [x] Experiments on the calibrated demand with a share of drivers on the app (`--demand mmda`)
+- [x] Driver-in-the-loop mode: a tester drives one car on Hive's advice, with trip log and SUS questionnaire ([`docs/driver-in-the-loop.md`](docs/driver-in-the-loop.md))
+- [ ] 30-seed comparison of the routing rules on the calibrated demand
 - [ ] MARL chapters (methodology and results) finalised in the manuscript
 - [ ] 30-seed paired test of Hive + MARL against the rule (is the 1 % gain with obstacles real?)
 - [ ] MARL results shown in the app's results panel

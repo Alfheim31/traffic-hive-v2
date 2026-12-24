@@ -376,6 +376,13 @@ class LiveRun(threading.Thread):
         else:
             self.emit({"type": "notice", "message": "No road within 25 m of that point."})
 
+    # hooks for modes built on this one (server.drive)
+    def _after_step(self, lanes: list[_Lane], now: float) -> None:
+        pass
+
+    def _extra_frame(self, lanes: list[_Lane], now: float) -> dict:
+        return {}
+
     def _apply_command(self, lanes: list[_Lane], cmd: dict, now: float) -> None:
         kind = cmd.get("cmd")
         if kind == "pause":
@@ -439,12 +446,14 @@ class LiveRun(threading.Thread):
                     fut.result()
                 sim_t += STEP_S
                 step += 1
+                self._after_step(lanes, sim_t)
                 if step % FRAME_EVERY == 0:
                     active = [o for o in self.obstacle_log if o["start_s"] <= sim_t < o["end_s"]]
                     self.emit({
                         "type": "frame", "t": sim_t,
                         "lanes": [l.frame(self.follow_id, active) for l in lanes],
                         "obstacles": active,
+                        **self._extra_frame(lanes, sim_t),
                     })
                     ahead = (sim_t - sim0) / self.speed - (time.perf_counter() - wall0)
                     if ahead > 0:

@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Traffic Hive · Drive</title>
+<style>
+/* Driver-in-the-loop mode. Dark map tokens as live.html; the phone uses the light Hive Out tokens. */
+:root {
+  --bg: #12140F; --panel: #191C16; --panel2: #1E221B; --border: #2A2E25; --text: #E8E6DC; --dim: #8C9080;
+  --accent: #1D9E75; --stopped: #D85A30; --signal: #E8B33C; --road: #3A3D34; --roadMajor: #4A4E42;
+  --c1: #2FB394; --c2: #5B9BE6; --c3: #B08CF0; --rer: #E8B33C; --me: #FFFFFF;
+  --ho-black: #1A2226; --ho-black2: #475569; --ho-teal: #0D7C94; --ho-teal-text: #09596B; --ho-sky: #E0F2FE;
+  --ho-yellow: #F59E0B; --ho-banner: #27464D; --ho-ok-bg: #DCFCE7; --ho-ok-text: #166534; --ho-muted: #94A3B8;
+  --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, Menlo, Consolas, monospace;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.4 var(--font); display: flex; flex-direction: column; }
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 10px 16px; border-bottom: 1px solid var(--border); background: var(--panel); }
+.brand { display: flex; align-items: baseline; gap: 10px; margin-right: auto; flex-wrap: wrap; }
+.brand h1 { font-size: 16px; margin: 0; font-weight: 650; }
+.brand span, .brand a { color: var(--dim); font-size: 13px; }
+.pill { font-family: var(--mono); font-size: 13px; padding: 4px 10px; border-radius: 999px; background: var(--panel2); border: 1px solid var(--border); }
+.controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.controls label { color: var(--dim); font-size: 12.5px; display: flex; align-items: center; gap: 6px; }
+input, select { background: var(--panel2); border: 1px solid var(--border); border-radius: 6px; padding: 5px 8px; }
+.btn { background: var(--panel2); border: 1px solid var(--border); border-radius: 6px; padding: 6px 12px; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #07140F; font-weight: 600; }
+.btn[disabled] { opacity: .45; cursor: default; }
+
+main { flex: 1; display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr) 380px; gap: 12px; padding: 12px 16px; min-height: 0; }
+.lane { display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; min-height: 0; }
+.lane h2 { margin: 0; font-size: 14px; font-weight: 600; padding: 10px 12px 6px; display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.lane h2 small { color: var(--dim); font-weight: 400; }
+.mapwrap { position: relative; flex: 1; min-height: 300px; }
+canvas.map { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
+.mapbar { position: absolute; left: 8px; bottom: 8px; display: flex; gap: 6px; }
+.mapbar button { border: 1px solid var(--border); background: var(--panel2); border-radius: 6px; padding: 4px 9px; font-size: 12.5px; }
+.mapbar button.on { border-color: var(--accent); }
+.foot { padding: 8px 12px; color: var(--dim); font-size: 12.5px; border-top: 1px solid var(--border); }
+
+/* ---- phone ---- */
+.phone { background: #050604; border-radius: 40px; padding: 10px; box-shadow: 0 0 0 1px var(--border), 0 18px 50px rgba(0,0,0,.5); display: flex; min-height: 0; }
+.screen { flex: 1; background: #EEF1F5; border-radius: 32px; overflow: hidden; display: flex; flex-direction: column; color: var(--ho-black); font-family: var(--font); position: relative; min-height: 0; }
+.nav { background: var(--ho-teal); color: #fff; padding: 22px 16px 12px; display: flex; gap: 12px; align-items: center; }
+.nav svg { flex: none; }
+.navDist { font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.navText { font-size: 14px; opacity: .95; }
+.phMap { position: relative; height: 210px; background: #E5E9EE; }
+.phMap canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.cards { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; padding: 10px 12px 0; }
+.card { background: var(--ho-sky); border: 1px solid #B9DCEB; border-radius: 6px; padding: 6px 4px; text-align: center; }
+.card span { display: block; font-size: 11.5px; color: var(--ho-teal-text); font-weight: 600; }
+.card b { font-size: 19px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.status { margin: 8px 12px 0; padding: 6px 10px; border-radius: 6px; font-size: 13px; font-weight: 600; background: var(--ho-ok-bg); color: var(--ho-ok-text); }
+.status.warn { background: #FEF3C7; color: #92400E; }
+.opts { padding: 8px 12px 0; }
+.opts h4 { margin: 0 0 5px; font-size: 12px; color: var(--ho-black2); font-weight: 600; }
+.optRow { display: flex; gap: 6px; flex-wrap: wrap; }
+.opt { flex: 1 1 30%; min-width: 0; border: 2px solid var(--ho-teal); background: #fff; color: var(--ho-teal-text); border-radius: 8px; padding: 6px 6px; font-size: 13px; font-weight: 600; text-align: center; line-height: 1.2; }
+.opt small { display: block; font-weight: 400; font-size: 11px; color: var(--ho-black2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.opt.rec { background: var(--ho-teal); color: #fff; }
+.opt.rec small { color: #DDF3F7; }
+.drive { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; padding: 10px 12px 0; }
+.drive button { border: 0; border-radius: 8px; padding: 10px 0; font-weight: 700; background: #fff; color: var(--ho-black); box-shadow: 0 1px 3px rgba(15,23,42,.15); }
+.drive button.stop { background: #EF4444; color: #fff; }
+.drive button.on { outline: 2px solid var(--ho-teal); }
+.trip { padding: 8px 12px; font-size: 13px; color: var(--ho-black2); display: flex; justify-content: space-between; gap: 8px; }
+.trip b { color: var(--ho-black); }
+.events { flex: 1; overflow: auto; margin: 0 12px 12px; background: #fff; border-radius: 8px; padding: 6px 10px; font-size: 12.5px; min-height: 60px; }
+.events div { padding: 3px 0; border-bottom: 1px solid #EEF1F5; }
+.events div i { color: var(--ho-muted); font-style: normal; margin-right: 6px; font-family: var(--mono); font-size: 11.5px; }
+.idle { position: absolute; inset: 0; background: var(--ho-teal); color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 28px; text-align: center; gap: 12px; z-index: 3; }
+.idle h3 { margin: 0; font-size: 22px; }
+.idle p { margin: 0; font-size: 14px; opacity: .92; }
+.idle button { border: 0; background: #fff; color: var(--ho-teal-text); border-radius: 8px; padding: 10px 18px; font-weight: 700; }
+.keys { font-size: 12px; opacity: .85; line-height: 1.6; }
+.keys kbd { background: rgba(255,255,255,.18); border-radius: 4px; padding: 1px 6px; font-family: var(--mono); }
+
+/* ---- result + SUS ---- */
+.modal { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: grid; place-items: center; z-index: 30; padding: 16px; }
+.sheet { background: #fff; color: var(--ho-black); border-radius: 14px; max-width: 640px; width: 100%; max-height: calc(100vh - 32px); overflow: auto; padding: 22px 24px; }
+.sheet h3 { margin: 0 0 4px; font-size: 20px; }
+.sheet p { margin: 4px 0 12px; color: var(--ho-black2); }
+.cmp { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 10px 0 16px; }
+.cmp div { background: var(--ho-sky); border-radius: 8px; padding: 10px; text-align: center; }
+.cmp b { display: block; font-size: 22px; }
+.sus { list-style: none; padding: 0; margin: 0; counter-reset: q; }
+.sus li { padding: 8px 0; border-top: 1px solid #E2E8F0; counter-increment: q; }
+.sus li > span::before { content: counter(q) ". "; font-weight: 600; }
+.scale { display: flex; gap: 6px; margin-top: 6px; align-items: center; font-size: 12px; color: var(--ho-black2); }
+.scale label { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 34px; }
+.sheet .row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; }
+.sheet .row button { border: 0; border-radius: 8px; padding: 9px 16px; font-weight: 600; }
+.sheet .primary { background: var(--ho-teal); color: #fff; }
+#notice { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: #2B2410; color: var(--signal); border: 1px solid #5A4415; padding: 8px 14px; border-radius: 8px; font-size: 13px; opacity: 0; transition: opacity .25s; pointer-events: none; z-index: 40; }
+#notice.show { opacity: 1; }
+@media (max-width: 1200px) { main { grid-template-columns: 1fr 380px; } #lane0 { display: none; } }
+@media (max-width: 800px) { body { display: block; } main { grid-template-columns: 1fr; } .lane { min-height: 420px; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><h1>Traffic Hive · Drive</h1><span>You drive one car and rely on the Hive app</span><a href="live.html">live comparison →</a></div>
+  <span class="pill" id="clock">not running</span>
+  <div class="controls">
+    <label>Tester <input id="tester" placeholder="name or code" style="width:120px"></label>
+    <label>Seed <input id="seed" type="number" min="1" max="9999" value="11" style="width:64px"></label>
+    <label>Speed <select id="speed"><option value="1" selected>1× real time</option><option value="2">2×</option><option value="5">5×</option></select></label>
+    <button class="btn primary" id="start">Start</button>
+    <button class="btn" id="pause" disabled>Pause</button>
+  </div>
+</header>
+
+<main>
+  <section class="lane" id="lane0">
+    <h2><span>Selfish routing · your car's twin</span><small class="sub">—</small></h2>
+    <div class="mapwrap"><canvas class="map"></canvas></div>
+    <div class="foot" id="twinTxt">The same car, on the selfish app's route, driving itself.</div>
+  </section>
+  <section class="lane" id="lane1">
+    <h2><span>Traffic Hive · you are driving</span><small class="sub">—</small></h2>
+    <div class="mapwrap"><canvas class="map"></canvas>
+      <div class="mapbar"><button id="followCam" class="on">Follow my car</button><button id="zin">+</button><button id="zout">−</button></div>
+    </div>
+    <div class="foot">Click a car on this map to drive it, or use “Drive a car” on the phone.</div>
+  </section>
+
+  <aside class="phone">
+    <div class="screen">
+      <div class="nav"><svg width="34" height="34" viewBox="0 0 30 30" aria-hidden="true"><path id="navArrow" d="M15 26V6M8 13l7-7 7 7" stroke="#fff" stroke-width="3.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <div><div class="navDist" id="navDist">—</div><div class="navText" id="navText">Waiting for a car…</div></div></div>
+      <div class="phMap"><canvas id="phMap"></canvas></div>
+      <div class="cards">
+        <div class="card"><span>Speed</span><b id="sp">0</b></div>
+        <div class="card"><span>Your target</span><b id="tg">auto</b></div>
+        <div class="card"><span>Limit</span><b id="lim">—</b></div>
+      </div>
+      <div class="status" id="status">Hive is watching your route.</div>
+      <div class="opts"><h4 id="optsTitle">At the next junction</h4><div class="optRow" id="opts"></div></div>
+      <div class="drive">
+        <button id="slower" title="Slower (↓)">− 5</button>
+        <button id="faster" title="Faster (↑)">+ 5</button>
+        <button id="auto" title="Let the car pick its speed (A)">Auto</button>
+        <button id="stopBtn" class="stop" title="Stop (space)">Stop</button>
+      </div>
+      <div class="trip"><span>To <b id="to">—</b></span><span><b id="eta">—</b> left · <b id="rem">—</b></span></div>
+      <div class="events" id="events"></div>
+      <div class="idle" id="idle">
+        <h3>Drive with Traffic Hive</h3>
+        <p>Start the simulation, then take over a car. Hive recommends a route and keeps recalculating while you drive, turn or stop.</p>
+        <button id="take">Drive a car</button>
+        <div class="keys"><kbd>↑</kbd><kbd>↓</kbd> speed · <kbd>space</kbd> stop · <kbd>A</kbd> auto speed<br><kbd>←</kbd><kbd>→</kbd> turn · <kbd>Enter</kbd> straight · <kbd>1</kbd>–<kbd>4</kbd> pick a road</div>
+      </div>
+    </div>
+  </aside>
+</main>
+
+<div class="modal" id="result" hidden>
+  <div class="sheet">
+    <h3>Trip complete</h3>
+    <p id="resSub"></p>
+    <div class="cmp"><div>You, with Traffic Hive<b id="resYou">—</b></div><div>Same car, selfish app<b id="resTwin">—</b></div></div>
+    <p>Please rate the app. For each statement, pick how much you agree (1 = strongly disagree, 5 = strongly agree).</p>
+    <ol class="sus" id="sus"></ol>
+    <div class="row"><button id="skip">Skip</button><button class="primary" id="submit">Submit</button></div>
+  </div>
+</div>
+<div id="notice" role="status"></div>
+
+<script>
+const params = new URLSearchParams(location.search);
+const SERVER = params.get("server") || (location.protocol.startsWith("http") ? location.host : "localhost:8000");
+const HTTP = (location.protocol === "https:" ? "https://" : "http://") + SERVER;
+const WS = (location.protocol === "https:" ? "wss://" : "ws://") + SERVER + "/drive/ws";
+const $ = id => document.getElementById(id);
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const COL = { c: [css("--c1"), css("--c2"), css("--c3"), css("--rer")], stopped: css("--stopped"), road: css("--road"), roadMajor: css("--roadMajor") };
+const fmtT = s => { s = Math.max(0, Math.round(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+const distStr = d => d >= 1000 ? `${(d / 1000).toFixed(1)} km` : `${Math.max(0, Math.round(d / 10) * 10)} m`;
+const SUS = [
+  "I think that I would like to use this system frequently.",
+  "I found the system unnecessarily complex.",
+  "I thought the system was easy to use.",
+  "I think that I would need the support of a technical person to be able to use this system.",
+  "I found the various functions in this system were well integrated.",
+  "I thought there was too much inconsistency in this system.",
+  "I would imagine that most people would learn to use this system very quickly.",
+  "I found the system very cumbersome to use.",
+  "I felt very confident using the system.",
+  "I needed to learn a lot of things before I could get going with this system.",
+];
+const ARROWS = { straight: "M15 26V6M8 13l7-7 7 7", left: "M20 26V15a5 5 0 0 0-5-5H6M11 5L6 10l5 5", right: "M10 26V15a5 5 0 0 1 5-5h9M19 5l5 5-5 5", "U-turn": "M10 26V12a5 5 0 0 1 10 0v4M15 13l5 5 5-5" };
+
+let net = null, roadById = new Map(), ws = null, running = false, paused = false, last = null, drive = null, shownResult = null;
+const view = { zoom: 1, cx: 0, cy: 0 }, cam = { follow: true, zoom: 5 };
+const lanes = [0, 1].map(i => { const el = $("lane" + i); return { el, canvas: el.querySelector("canvas"), base: document.createElement("canvas"), key: "", t: null }; });
+const ph = { canvas: $("phMap") };
+
+function notice(m) { const n = $("notice"); n.textContent = m; n.classList.add("show"); clearTimeout(n._t); n._t = setTimeout(() => n.classList.remove("show"), 3200); }
+function send(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); }
+
+// ------------------------------------------------------------------ maps
+function size(cv) { const r = cv.getBoundingClientRect(), d = window.devicePixelRatio || 1; cv.width = Math.max(1, r.width * d); cv.height = Math.max(1, r.height * d); }
+function tf(cv, zoom, cx, cy) {
+  const d = window.devicePixelRatio || 1, fit = Math.min((cv.width - 20 * d) / net.bounds.w, (cv.height - 20 * d) / net.bounds.h), s = fit * zoom;
+  return { s, ox: cv.width / 2 - cx * s, oy: cv.height / 2 + cy * s, d };
+}
+function roads(g, t, light) {
+  g.lineCap = "round"; g.lineJoin = "round";
+  for (const r of net.roads) {
+    g.strokeStyle = light ? (r.n >= 3 ? "#FFFFFF" : "#F7F8FA") : (r.n >= 3 ? COL.roadMajor : COL.road);
+    g.lineWidth = Math.max(1, Math.min(light ? 9 : 6, r.n * (light ? 1.6 : 0.9) * Math.min(2.4, Math.max(.6, t.s * 2)))) * t.d;
+    g.beginPath(); const p = r.p;
+    for (let i = 0; i < p.length; i += 2) { const x = t.ox + p[i] * t.s, y = t.oy - p[i + 1] * t.s; i ? g.lineTo(x, y) : g.moveTo(x, y); }
+    g.stroke();
+  }
+}
+function path(g, t, ids, color, w) {
+  g.strokeStyle = color; g.lineWidth = w * t.d; g.lineCap = "round";
+  for (const id of ids || []) { const r = roadById.get(id); if (!r) continue; const p = r.p; g.beginPath(); for (let i = 0; i < p.length; i += 2) { const x = t.ox + p[i] * t.s, y = t.oy - p[i + 1] * t.s; i ? g.lineTo(x, y) : g.moveTo(x, y); } g.stroke(); }
+}
+function drawLane(i) {
+  const L = lanes[i], cv = L.canvas, g = cv.getContext("2d"); if (!net) return;
+  const me = drive && drive.state === "driving" && i === 1 ? drive : null;
+  const z = i === 1 && cam.follow && me ? cam.zoom : view.zoom;
+  const cx = i === 1 && cam.follow && me ? me.x : view.cx, cy = i === 1 && cam.follow && me ? me.y : view.cy;
+  const t = L.t = tf(cv, z, cx, cy);
+  g.clearRect(0, 0, cv.width, cv.height); roads(g, t, false);
+  const d = last && last.lanes[i]; if (!d) return;
+  const vid = drive && drive.vid;
+  if (i === 1 && me) path(g, t, me.route, "rgba(29,158,117,.85)", 4);
+  if (i === 0 && d.follow && d.follow.route) path(g, t, d.follow.route, "rgba(232,230,220,.5)", 3);
+  const v = d.veh, rad = Math.max(1.6, Math.min(4.5, 1.4 * Math.sqrt(z) + .7)) * t.d; let mx = null, my = null;
+  for (let k = 0, j = 0; k < v.length; k += 3, j++) {
+    if (d.ids[j] === vid) { mx = v[k]; my = v[k + 1]; continue; }
+    g.fillStyle = v[k + 2] >= 4 ? COL.stopped : COL.c[v[k + 2]]; g.beginPath(); g.arc(t.ox + v[k] * t.s, t.oy - v[k + 1] * t.s, rad, 0, 6.2832); g.fill();
+  }
+  if (mx !== null) { const x = t.ox + mx * t.s, y = t.oy - my * t.s; g.fillStyle = "#fff"; g.beginPath(); g.arc(x, y, 5 * t.d, 0, 6.2832); g.fill(); g.strokeStyle = "#fff"; g.lineWidth = 2 * t.d; g.beginPath(); g.arc(x, y, 10 * t.d, 0, 6.2832); g.stroke(); }
+}
+function drawPhone() {
+  const cv = ph.canvas, g = cv.getContext("2d"); if (!net) return;
+  g.fillStyle = "#E5E9EE"; g.fillRect(0, 0, cv.width, cv.height);
+  if (!drive || drive.state !== "driving") return;
+  const t = tf(cv, 9, drive.x, drive.y); roads(g, t, true); path(g, t, drive.route, "#0D7C94", 6);
+  const x = t.ox + drive.x * t.s, y = t.oy - drive.y * t.s, a = (drive.angle || 0) * Math.PI / 180;
+  g.save(); g.translate(x, y); g.rotate(a); g.fillStyle = "#1A2226"; g.beginPath(); g.moveTo(0, -11 * t.d); g.lineTo(8 * t.d, 9 * t.d); g.lineTo(0, 5 * t.d); g.lineTo(-8 * t.d, 9 * t.d); g.closePath(); g.fill(); g.restore();
+}
+function redraw() { if (!net) return; drawLane(0); drawLane(1); drawPhone(); }
+
+// ------------------------------------------------------------------ phone UI
+function updatePhone() {
+  $("idle").hidden = !!(drive && drive.state === "driving");
+  if (!drive) return;
+  if (drive.state !== "driving") { $("navText").textContent = drive.state === "arrived" ? "You have arrived." : "The car left the road."; $("navDist").textContent = "—"; return; }
+  const nx = drive.next;
+  $("navArrow").setAttribute("d", ARROWS[nx ? nx.dir : "straight"] || ARROWS.straight);
+  $("navDist").textContent = nx ? distStr(nx.in_m) : distStr(drive.remaining_m);
+  $("navText").textContent = nx ? `${nx.dir === "straight" ? "Continue onto" : "Turn " + nx.dir + " onto"} ${nx.street}` : `Continue to ${drive.to}`;
+  $("sp").textContent = Math.round(drive.speed_kmh); $("lim").textContent = drive.limit_kmh;
+  $("tg").textContent = drive.target_kmh == null ? "auto" : Math.round(drive.target_kmh);
+  $("auto").classList.toggle("on", drive.target_kmh == null);
+  $("to").textContent = drive.to; $("eta").textContent = fmtT(drive.remaining_s); $("rem").textContent = distStr(drive.remaining_m);
+  const lastEv = drive.events[drive.events.length - 1];
+  const st = $("status");
+  if (lastEv && (lastEv.kind === "switch" || lastEv.kind === "deviate") && last.t - lastEv.t < 20) { st.textContent = lastEv.text; st.className = "status warn"; }
+  else { st.textContent = drive.speed_kmh < 1 ? "Stopped. Hive keeps checking your route." : `On the recommended route · checked ${drive.recalcs}×`; st.className = "status"; }
+  $("optsTitle").textContent = drive.to_junction_m != null ? `At the next junction · ${distStr(drive.to_junction_m)}` : "In the junction";
+  $("opts").innerHTML = (drive.options || []).map((o, k) => `<button class="opt${o.recommended ? " rec" : ""}" data-e="${o.edge}">${k + 1} · ${o.dir}${o.recommended ? " ✓" : ""}<small>${o.street || "unnamed road"}</small></button>`).join("") || `<span style="font-size:12px;color:var(--ho-black2)">—</span>`;
+  $("events").innerHTML = drive.events.slice().reverse().map(e => `<div><i>${fmtT(e.t)}</i>${e.text}</div>`).join("");
+}
+function updateTwin() {
+  const d = last && last.lanes[0], f = d && d.follow;
+  if (!drive) { $("twinTxt").textContent = "The same car, on the selfish app's route, driving itself."; return; }
+  if (!f) return;
+  $("twinTxt").textContent = f.state === "arrived" ? `Twin arrived in ${fmtT(f.trip_s)}.` : f.state === "driving" ? `Twin: ${distStr(f.remaining_m)} left, ${Math.round(f.speed_kmh)} km/h${f.street ? " on " + f.street : ""}.` : "Twin not on the road.";
+}
+function showResult() {
+  if (!drive || shownResult === drive.trip_id || drive.state !== "arrived") return;
+  shownResult = drive.trip_id;
+  $("resYou").textContent = fmtT(drive.trip_s);
+  $("resTwin").textContent = drive.twin_trip_s ? fmtT(drive.twin_trip_s) : "still driving";
+  $("resSub").textContent = `${drive.deviations} turn(s) off the recommendation · Hive changed your route ${drive.switches}× · checked ${drive.recalcs}×`;
+  $("sus").innerHTML = SUS.map((q, i) => `<li><span>${q}</span><div class="scale">disagree ${[1, 2, 3, 4, 5].map(v => `<label><input type="radio" name="q${i}" value="${v}">${v}</label>`).join("")} agree</div></li>`).join("");
+  $("result").hidden = false;
+}
+$("skip").onclick = () => $("result").hidden = true;
+$("submit").onclick = async () => {
+  const answers = SUS.map((_, i) => { const r = document.querySelector(`input[name=q${i}]:checked`); return r ? +r.value : 0; });
+  if (answers.includes(0)) { notice("Please answer all ten statements."); return; }
+  const res = await (await fetch(HTTP + "/drive/sus", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ tester: $("tester").value, trip_id: shownResult, answers }) })).json();
+  $("result").hidden = true; notice(res.ok ? `Thank you! SUS score ${res.score}.` : res.error);
+};
+
+// ------------------------------------------------------------------ socket
+function onFrame(m) {
+  last = m; drive = m.drive || null;
+  $("clock").textContent = `t = ${fmtT(m.t)}${paused ? " · paused" : ""}`;
+  m.lanes.forEach((d, i) => { lanes[i].el.querySelector(".sub").textContent = `${d.running} on the road · ${d.arrived} arrived · ${d.vehicle_hours.toFixed(1)} veh-h`; });
+  updatePhone(); updateTwin(); redraw(); showResult();
+}
+function connect() {
+  return new Promise((ok, bad) => {
+    ws = new WebSocket(WS); ws.onopen = ok; ws.onerror = () => bad(new Error("socket"));
+    ws.onclose = () => { running = false; $("pause").disabled = true; };
+    ws.onmessage = ev => { const m = JSON.parse(ev.data);
+      if (m.type === "frame") onFrame(m); else if (m.type === "notice") notice(m.message);
+      else if (m.type === "status") { if (m.state === "starting") $("clock").textContent = "starting SUMO…"; if (m.state === "error") notice("Simulation error: " + m.message); if (m.state === "finished") notice("Run finished."); } };
+  });
+}
+async function loadNet() { if (net) return; net = await (await fetch(HTTP + "/drive/net")).json(); roadById = new Map(net.roads.map(r => [r.id, r])); [lanes[0].canvas, lanes[1].canvas, ph.canvas].forEach(size); redraw(); }
+$("start").onclick = async () => {
+  try { await loadNet(); if (!ws || ws.readyState !== 1) await connect(); } catch (e) { notice(`Can't reach the server at ${SERVER}. Start it with: python -m server.app --serve`); return; }
+  drive = null; shownResult = null; paused = false; $("pause").textContent = "Pause";
+  send({ cmd: "start", seed: +$("seed").value, speed: +$("speed").value, vehicles: 1000 });
+  running = true; $("pause").disabled = false; $("start").textContent = "Restart";
+  notice("Cars are setting off. Take one when you are ready.");
+};
+$("pause").onclick = e => { paused = !paused; send({ cmd: paused ? "pause" : "resume" }); e.target.textContent = paused ? "Resume" : "Pause"; };
+$("speed").onchange = e => send({ cmd: "speed", value: +e.target.value });
+$("take").onclick = () => { if (!running) { notice("Press Start first."); return; } send({ cmd: "random", tester: $("tester").value, kmh: 30 }); };
+
+// driving controls
+// the server confirms a new target in the next frame; remember it here so
+// quick repeated key presses add up
+let localT = null, localAt = 0;
+const target = () => (localT != null && performance.now() - localAt < 1500) ? localT
+  : (drive && drive.target_kmh != null ? drive.target_kmh : (drive ? drive.speed_kmh : 0));
+const setT = k => { if (!drive) return; localT = k; localAt = performance.now(); send({ cmd: "speed_target", kmh: k }); };
+$("faster").onclick = () => setT(Math.round(target() / 5) * 5 + 5);
+$("slower").onclick = () => setT(Math.max(0, Math.round(target() / 5) * 5 - 5));
+$("stopBtn").onclick = () => setT(0);
+$("auto").onclick = () => setT(null);
+$("opts").onclick = e => { const b = e.target.closest(".opt"); if (b) send({ cmd: "turn", edge: b.dataset.e }); };
+function pick(dir) { const o = (drive && drive.options || []).find(x => x.dir === dir); if (o) send({ cmd: "turn", edge: o.edge }); else notice(`No ${dir} turn at this junction.`); }
+document.addEventListener("keydown", e => {
+  if (e.target.tagName === "INPUT" || !drive || drive.state !== "driving") return;
+  const k = e.key;
+  if (k === "ArrowUp") $("faster").click(); else if (k === "ArrowDown") $("slower").click();
+  else if (k === " ") $("stopBtn").click(); else if (k === "a" || k === "A") $("auto").click();
+  else if (k === "ArrowLeft") pick("left"); else if (k === "ArrowRight") pick("right"); else if (k === "Enter") pick("straight");
+  else if (/^[1-4]$/.test(k)) { const o = (drive.options || [])[+k - 1]; if (o) send({ cmd: "turn", edge: o.edge }); }
+  else return;
+  e.preventDefault();
+});
+
+// map interaction: click a car to drive it; drag/wheel when not following
+lanes.forEach((L, li) => {
+  let drag = null;
+  L.canvas.addEventListener("pointerdown", ev => { drag = { x: ev.clientX, y: ev.clientY, cx: view.cx, cy: view.cy, moved: false }; });
+  L.canvas.addEventListener("pointermove", ev => { if (!drag || !L.t) return; const dx = ev.clientX - drag.x, dy = ev.clientY - drag.y; if (Math.hypot(dx, dy) > 4) drag.moved = true; if (drag.moved && !(li === 1 && cam.follow && drive)) { view.cx = drag.cx - dx * L.t.d / L.t.s; view.cy = drag.cy + dy * L.t.d / L.t.s; redraw(); } });
+  L.canvas.addEventListener("pointerup", ev => {
+    const d = drag; drag = null; if (!d || d.moved || !last || li !== 1) return;
+    const r = L.canvas.getBoundingClientRect(), t = L.t, wx = ((ev.clientX - r.left) * t.d - t.ox) / t.s, wy = -((ev.clientY - r.top) * t.d - t.oy) / t.s;
+    const dl = last.lanes[1], v = dl.veh; let best = null, bd = 14 * t.d / t.s;
+    for (let i = 0, j = 0; i < v.length; i += 3, j++) { const dd = Math.hypot(v[i] - wx, v[i + 1] - wy); if (dd < bd) { bd = dd; best = dl.ids[j]; } }
+    if (best) send({ cmd: "take", vid: best, tester: $("tester").value, kmh: 30 }); else notice("No car there. Zoom in to pick one.");
+  });
+  L.canvas.addEventListener("wheel", ev => { ev.preventDefault(); if (li === 1 && cam.follow && drive) cam.zoom = Math.min(20, Math.max(1.5, cam.zoom * (ev.deltaY < 0 ? 1.15 : 1 / 1.15))); else view.zoom = Math.min(14, Math.max(.6, view.zoom * (ev.deltaY < 0 ? 1.15 : 1 / 1.15))); redraw(); }, { passive: false });
+});
+$("followCam").onclick = e => { cam.follow = !cam.follow; e.target.classList.toggle("on", cam.follow); redraw(); };
+$("zin").onclick = () => { cam.zoom = Math.min(20, cam.zoom * 1.3); view.zoom = Math.min(14, view.zoom * 1.3); redraw(); };
+$("zout").onclick = () => { cam.zoom = Math.max(1.5, cam.zoom / 1.3); view.zoom = Math.max(.6, view.zoom / 1.3); redraw(); };
+window.addEventListener("resize", () => { [lanes[0].canvas, lanes[1].canvas, ph.canvas].forEach(size); redraw(); });
+loadNet().catch(() => {});
+</script>
+</body>
+</html>

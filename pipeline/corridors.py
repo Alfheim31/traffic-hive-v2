@@ -58,6 +58,11 @@ CAPACITY_FRACTION = 0.25
 
 VEH_PER_M = JAM_PER_M * CAPACITY_FRACTION
 
+#: OSM road classes treated as arterials (see ``minor_penalty``).
+MAIN_ROAD_TYPES = {"highway.motorway", "highway.motorway_link", "highway.trunk", "highway.trunk_link",
+                   "highway.primary", "highway.primary_link", "highway.secondary", "highway.secondary_link",
+                   "highway.tertiary", "highway.tertiary_link"}
+
 #: Multiplier applied to edges already used by a discovered corridor. Large
 #: enough to force the next search onto different roads, finite so that a
 #: shared bottleneck can still be reused when the network leaves no choice.
@@ -417,8 +422,16 @@ def discover(
     origin: str | None = None,
     destination: str | None = None,
     _net=None,
+    minor_penalty: float = 1.0,
 ) -> dict:
-    """Find up to `k` structurally distinct corridors."""
+    """Find up to `k` structurally distinct corridors.
+
+    ``minor_penalty`` multiplies the search cost of residential and other
+    minor streets (not the reported T0). Above 1 the alternatives are
+    sought along arterials first: a corridor that is half residential
+    streets, which yield at every junction, is not an alternative a
+    navigation app should hand to hundreds of drivers.
+    """
     import sumolib
 
     net = _net if _net is not None else sumolib.net.readNet(str(net_path))
@@ -429,6 +442,10 @@ def discover(
         origin, destination = pick_endpoints(net)
 
     penalty: dict[str, float] = {}
+    if minor_penalty != 1.0:
+        for edge in net.getEdges():
+            if edge.getType() not in MAIN_ROAD_TYPES:
+                penalty[edge.getID()] = minor_penalty
     corridors: list[Corridor] = []
     primary: set[str] = set()
 

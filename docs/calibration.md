@@ -80,7 +80,7 @@ Setup:
 - Everyone else, and every jeepney, bus, truck and tricycle, keeps the route the counts implied.
 - `fixed` is the no-app baseline.
 
-First runs at 50% AM, 30% penetration. These are total vehicle-hours over the whole population;
+First runs, before the arterial-first change, at 50% AM and 30% penetration. These are total vehicle-hours over the whole population;
 unfinished trips are in brackets.
 
 | Seed | fixed (no app) | UE (selfish app) | Hive | UE + live reroute | Hive + live reroute |
@@ -99,8 +99,32 @@ unfinished trips are in brackets.
 - Hive's advantage on the synthetic demand (all vehicles on the app, 16 OD pairs) is not yet
   shown here.
 
+### With arterial-first alternatives (current code)
+The app users' alternatives are now found arterials first (`minor_penalty = 3` in
+`pipeline.mmda_scenario`). Before, the second and third routes ran 30–50% along residential
+streets; now they average 9% and 15%. Selfish (UE) vs Hive, 6 seeds, 50% AM, 30% penetration:
+
+| Seed | UE veh-h (unfinished) | Hive veh-h (unfinished) |
+|---|---|---|
+| 11 | 645.3 (153) | 611.4 (76) |
+| 12 | 755.0 (210) | 555.1 (12) |
+| 13 | 710.2 (270) | 1051.4 (564) |
+| 14 | 1019.9 (508) | 684.7 (225) |
+| 15 | 634.0 (124) | 682.2 (204) |
+| 16 | 772.4 (872) | 644.6 (94) |
+| Mean | 756.1 (356) | 704.9 (196) |
+
+- Hive is lower in 4 of 6 seeds, with a mean saving of 6.8%.
+- The difference is not yet significant (Wilcoxon p = 0.69, n = 6), and one bad seed (13) weighs
+  heavily.
+- The full 30-seed batch decides it:
+
+```bash
+python -m pipeline.mmda_batch --seeds 11-40 --level 0.5 --penetration 0.3
+```
+
 **Next:**
-- 30 seeds per condition, to get the means and paired differences.
+- 30 seeds per condition (`pipeline.mmda_batch`), to get the means and paired differences.
 - Junction lock-ups are rare events that need many seeds.
 - Penetration levels 10–100% and demand levels 0.4–0.6.
 - Check the corridor sets discovered for the 27 MMDA OD pairs. Some may route through residential
