@@ -5,6 +5,7 @@ data/raw/*.osm
 data/net/*.net.xml
 data/out/*
 !data/out/calibration.json
+!data/out/validation_*.json
 app/node_modules/
 app/assets/sim/*.bin
 .DS_Store

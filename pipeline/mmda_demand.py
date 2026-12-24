@@ -108,14 +108,35 @@ CLASSES: dict[str, list[str]] = {
 
 #: Vehicle types. Car, jeepney and motorcycle keep the parameters used
 #: before; bus, truck and tricycle are new because the counts show them.
-VTYPES = """\
-  <vType id="car" vClass="passenger" accel="2.6" decel="4.5" sigma="0.5" length="4.6" minGap="2.0" maxSpeed="27.8" carFollowModel="Krauss"/>
-  <vType id="jeepney" vClass="bus" accel="1.6" decel="4.0" sigma="0.7" length="7.0" minGap="2.5" maxSpeed="19.4" carFollowModel="Krauss"/>
-  <vType id="motorcycle" vClass="motorcycle" accel="3.5" decel="5.5" sigma="0.8" length="2.2" minGap="1.0" maxSpeed="25.0" carFollowModel="Krauss" latAlignment="arbitrary"/>
-  <vType id="bus" vClass="bus" accel="1.2" decel="4.0" sigma="0.5" length="12.0" minGap="2.5" maxSpeed="19.4" carFollowModel="Krauss"/>
-  <vType id="truck" vClass="truck" accel="1.0" decel="4.0" sigma="0.5" length="10.0" minGap="2.5" maxSpeed="16.7" carFollowModel="Krauss"/>
-  <vType id="tricycle" vClass="motorcycle" accel="1.5" decel="4.0" sigma="0.7" length="2.8" minGap="1.0" maxSpeed="11.1" carFollowModel="Krauss" latAlignment="arbitrary"/>
+#: Driver behaviour common to every type, calibrated on España (see
+#: docs/calibration.md): shorter reaction time and gaps than SUMO's
+#: defaults, assertive lane changing, and drivers who accept small gaps at
+#: unsignalised turns, and who enter a junction box before it is clear and
+#: just after red, as España drivers do. Box-blocking has a cost the model
+#: shows too: above about half the counted peak, España-Lacson locks with
+#: vehicles from four directions stopped inside it. Without it the fit
+#: was worse (70% of the AM peak: 65% of movements within GEH 5 instead
+#: of 74%).
+#: With SUMO's defaults España southbound carried at most about 2,300
+#: vehicles an hour; with these and motorcycles sharing lanes it carries
+#: about 3,200.
+DRIVER = ('tau="0.6" impatience="1" jmTimegapMinor="0.3" jmIgnoreKeepClearTime="5" '
+          'jmDriveAfterRedTime="1" lcSublane="2" lcPushy="0.5"')
+
+#: Vehicle types. Motorcycles and tricycles are given real widths so that,
+#: with SUMO's sublane model (run with --lateral-resolution 0.8), they share
+#: lanes and filter between cars as they do on España.
+VTYPES = f"""\
+  <vType id="car" vClass="passenger" accel="2.6" decel="4.5" sigma="0.5" length="4.6" minGap="1.0" maxSpeed="27.8" carFollowModel="Krauss" {DRIVER}/>
+  <vType id="jeepney" vClass="bus" accel="1.6" decel="4.0" sigma="0.7" length="7.0" minGap="1.25" maxSpeed="19.4" carFollowModel="Krauss" {DRIVER}/>
+  <vType id="motorcycle" vClass="motorcycle" accel="3.5" decel="5.5" sigma="0.8" length="2.2" width="0.8" minGap="0.5" minGapLat="0.3" maxSpeed="25.0" carFollowModel="Krauss" latAlignment="arbitrary" {DRIVER}/>
+  <vType id="bus" vClass="bus" accel="1.2" decel="4.0" sigma="0.5" length="12.0" minGap="1.25" maxSpeed="19.4" carFollowModel="Krauss" {DRIVER}/>
+  <vType id="truck" vClass="truck" accel="1.0" decel="4.0" sigma="0.5" length="10.0" minGap="1.25" maxSpeed="16.7" carFollowModel="Krauss" {DRIVER}/>
+  <vType id="tricycle" vClass="motorcycle" accel="1.5" decel="4.0" sigma="0.7" length="2.8" width="1.4" minGap="0.5" minGapLat="0.3" maxSpeed="11.1" carFollowModel="Krauss" latAlignment="arbitrary" {DRIVER}/>
 """
+
+#: SUMO options the calibrated vehicle types need.
+SUMO_OPTIONS = ["--step-length", "0.5", "--lateral-resolution", "0.8"]
 
 #: Weight routeSampler gives to using fewer vehicles. Without it a vehicle
 #: that passes both Lerma and Lacson is as likely to be two vehicles, one
@@ -410,15 +431,27 @@ def simulate_counts(routes: Path, horizon: int, seed: int, extra: list[str] | No
     return {"counts": counts, "stats": stats}
 
 
-def validate(period: str, routes: Path, horizon: int, seed: int, fit: list[str], report: Path) -> dict:
+def validate(period: str, routes: Path, horizon: int, seed: int, fit: list[str], report: Path,
+             scale: float = 1.0) -> dict:
+    """Simulate the counting hour and compare with the counts (times ``scale``).
+
+    Signals are timed for this demand first (pipeline.signal_timing), and
+    the run uses the calibrated SUMO options.
+    """
+    from pipeline import signal_timing
+    signals = routes.with_name(routes.stem.replace(".rou", "") + ".signals.add.xml")
+    signal_timing.write(routes, signals, horizon)
     obs = load_counts(period)
-    res = simulate_counts(routes, horizon, seed)
+    if scale != 1.0:
+        obs = {j: {m: {c: n * scale for c, n in cl.items()} for m, cl in mv.items()} for j, mv in obs.items()}
+    res = simulate_counts(routes, horizon, seed, SUMO_OPTIONS + ["-a", str(signals)])
     sim, stats = res["counts"], res["stats"]
     rows = []
     for j, spec in JUNCTIONS.items():
         for mv, pair in spec["moves"].items():
             o = sum(obs[j].get(mv, {}).values())
             m = sim.get(pair, 0)
+            o = round(o)
             rows.append({"junction": j, "movement": mv, "observed": o, "simulated": m,
                          "geh": round(geh(m, o), 2), "role": "fit" if j in fit else "hold-out"})
     summary = {}
@@ -432,7 +465,7 @@ def validate(period: str, routes: Path, horizon: int, seed: int, fit: list[str],
                 "observed_total": sum(r["observed"] for r in sel),
                 "simulated_total": sum(r["simulated"] for r in sel),
             }
-    result = {"period": period, "routes": str(routes), "seed": seed, "network_state_at_end": stats,
+    result = {"period": period, "demand_scale": scale, "routes": str(routes), "seed": seed, "network_state_at_end": stats,
               "summary": summary, "movements": rows}
     report.parent.mkdir(parents=True, exist_ok=True)
     report.write_text(json.dumps(result, indent=2))
@@ -464,7 +497,7 @@ def main() -> None:
     else:
         tag = f"{args.period}_{'-'.join(fit)}" + (f"_x{args.scale:g}" if args.scale != 1.0 else "")
         routes = args.routes or OUT / f"mmda_{tag}.rou.xml"
-        validate(args.period, routes, args.horizon, args.seed, fit, Path(f"data/out/validation_{tag}.json"))
+        validate(args.period, routes, args.horizon, args.seed, fit, Path(f"data/out/validation_{tag}.json"), args.scale)
 
 
 if __name__ == "__main__":

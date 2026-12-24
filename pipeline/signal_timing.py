@@ -61,18 +61,68 @@ def movement_flows(routes: Path, horizon: float) -> dict[tuple[str, str], float]
     return flows
 
 
+class _Phase:
+    def __init__(self, duration: float, state: str) -> None:
+        self.duration, self.state = duration, state
+
+
+#: A permissive left turn ("g": turn when there is a gap in oncoming
+#: traffic) carrying more than this many PCU/h gets its own protected
+#: phase. At España-A.H. Lacson about 1,100 vehicles an hour turn left
+#: from España southbound onto Lacson against about 1,700 oncoming; as a
+#: permissive turn they wait in a through lane, block it, and the queue
+#: reaches back up España. The count itself says the turn is served, so
+#: the junction must give it time.
+LEFT_PROTECT_PCU = 300.0
+PROTECTED_LEFT_S = 10.0
+
+
+def protect_lefts(phases: list[_Phase], links, turn, flows) -> tuple[list[_Phase], list[str]]:
+    """Insert a leading protected phase for each heavy permissive left turn.
+
+    The new phase runs just before the phase that served the turn
+    permissively. In it, every movement from the turning approach that was
+    green goes with priority and everything else stops; the following
+    phase then continues the approach's through traffic, so no amber is
+    needed between them. Its length is set later by Webster like any other.
+    """
+    out: list[_Phase] = []
+    added: list[str] = []
+    # a left that already has priority green in some phase is protected
+    already = {i for ph in phases for i, c in enumerate(ph.state) if c == "G"}
+    for ph in phases:
+        heavy_edges = []
+        for idx, ch in enumerate(ph.state):
+            if ch == "g" and turn.get(idx) in ("l", "L") and idx in links and idx not in already:
+                a, b, _n = links[idx]
+                if flows.get((a, b), 0.0) >= LEFT_PROTECT_PCU and a not in heavy_edges and a not in added:
+                    heavy_edges.append(a)
+        for a in heavy_edges:
+            st = "".join("G" if (i in links and links[i][0] == a and c in "Gg") else "r"
+                         for i, c in enumerate(ph.state))
+            out.append(_Phase(PROTECTED_LEFT_S, st))
+            added.append(a)
+        out.append(ph)
+    return out, added
+
+
 def webster(net, flows: dict[tuple[str, str], float]) -> tuple[str, dict]:
     """Return the additional-file text and a per-signal report."""
     lines = ["<additional>"]
     report = {}
     for tls in net.getTrafficLights():
         prog = next(iter(tls.getPrograms().values()))
-        phases = prog.getPhases()
         # link index -> (from edge, to edge, from-lane count)
         links: dict[int, tuple[str, str, int]] = {}
+        turn: dict[int, str] = {}
         for in_lane, out_lane, idx in tls.getConnections():
             e_in, e_out = in_lane.getEdge(), out_lane.getEdge()
             links[idx] = (e_in.getID(), e_out.getID(), e_in.getLaneNumber())
+            for c in e_in.getConnections(e_out):
+                if c.getFromLane() == in_lane and c.getToLane() == out_lane:
+                    turn[idx] = c.getDirection()
+        phases, added = protect_lefts(
+            [_Phase(p.duration, p.state) for p in prog.getPhases()], links, turn, flows)
 
         green = [i for i, p in enumerate(phases) if "y" not in p.state.lower() and any(c in "Gg" for c in p.state)]
         lost = sum(p.duration for i, p in enumerate(phases) if i not in green)
@@ -115,7 +165,7 @@ def webster(net, flows: dict[tuple[str, str], float]) -> tuple[str, dict]:
             d = durations.get(i, p.duration)
             lines.append(f'    <phase duration="{d:.0f}" state="{p.state}"/>')
         lines.append("  </tlLogic>")
-        report[tls.getID()] = {"Y": round(Y, 3), "cycle": round(cycle), "green": [round(durations[i]) for i in green],
+        report[tls.getID()] = {"protected_left_from": added, "Y": round(Y, 3), "cycle": round(cycle), "green": [round(durations[i]) for i in green],
                                "default_green": [round(phases[i].duration) for i in green]}
     lines.append("</additional>")
     return "\n".join(lines) + "\n", report
