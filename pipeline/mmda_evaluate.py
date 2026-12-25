@@ -4,9 +4,11 @@ For each run folder (data/out/<period>_x<level>_p<pen>_s<seed>/<scenario>)
 this reports, over the whole population and separately for app users and
 everyone else:
 
-* total vehicle-hours in the network (from summary.xml: vehicles running
-  times step length, so trips still unfinished at the end are counted for
-  the time they spent),
+* total vehicle-hours (from summary.xml): time on the road plus time spent
+  waiting to enter it, so a run in which gridlock keeps cars from even
+  entering is not counted as cheap; trips unfinished at the end count
+  for the time they spent,
+* vehicles that never entered the network,
 * mean trip duration and time loss of finished trips (tripinfo.xml),
 * vehicles still unfinished or never inserted.
 
@@ -31,7 +33,9 @@ def evaluate_run(run: Path) -> dict:
     import sumolib
     steps = list(sumolib.xml.parse(str(run / "summary.xml"), "step"))
     dt = float(steps[1].time) - float(steps[0].time) if len(steps) > 1 else 1.0
-    veh_hours = sum(float(s.running) for s in steps) * dt / 3600.0
+    on_road = sum(float(s.running) for s in steps) * dt / 3600.0
+    waiting = sum(float(s.waiting) for s in steps) * dt / 3600.0
+    veh_hours = on_road + waiting
     last = steps[-1]
     groups: dict[str, list[tuple[float, float]]] = defaultdict(list)
     for t in sumolib.xml.parse(str(run / "tripinfo.xml"), "tripinfo"):
@@ -39,7 +43,9 @@ def evaluate_run(run: Path) -> dict:
         groups[g].append((float(t.duration), float(t.timeLoss)))
     loaded = int(float(last.loaded)) if last.loaded else None
     finished = sum(len(v) for v in groups.values())
-    out = {"vehicle_hours": round(veh_hours, 1), "loaded": loaded, "finished": finished,
+    out = {"vehicle_hours": round(veh_hours, 1), "on_road_hours": round(on_road, 1),
+           "waiting_to_enter_hours": round(waiting, 1), "never_entered": int(float(last.waiting)),
+           "end_time": float(last.time), "loaded": loaded, "finished": finished,
            "unfinished": (loaded - finished) if loaded is not None else None}
     for g in ("app", "other"):
         v = groups.get(g, [])
