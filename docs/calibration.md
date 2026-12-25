@@ -69,6 +69,73 @@ The official reports are in `data/out/validation_{AM,PM}_lerma-lacson-blumentrit
 - Experiments therefore run at 50% of the counted peak (calibrated), and at higher levels
   reported as stress tests.
 
+## Results for the paper (Dec 25, 2026)
+
+All runs were made on the MacBook with `pipeline.mmda_batch`, using AM demand at 50% of the
+counted peak and 30 seeds. Every table has 30/30 complete runs.
+
+**Metric:**
+- Vehicle-hours count time on the road plus time spent waiting to enter it.
+- "Never in" is the number of vehicles that never entered the network.
+- Comparisons are paired by seed and tested with the Wilcoxon signed-rank test.
+
+**Superseded results:** the tables further down, under "Experiments on the calibrated demand",
+come from before two fixes:
+- runs that crashed part-way are now detected and rerun;
+- time waiting to enter is now counted.
+
+### Main comparison: gridlock release 120 s, 60% of cars and motorcycles on the app
+
+| Rule | Veh-h mean (sd) | Median | Unfinished | Never in | App users' loss (s) | Others' loss (s) |
+|---|---|---|---|---|---|---|
+| No app (fixed) | 707.2 (53.8) | 696.4 | 380.5 | 98.6 | 248.1 | 241.4 |
+| Selfish app (UE) | **513.3** (20.7) | 506.4 | 4.1 | 0.0 | 148.4 | 154.7 |
+| Hive, η = 0.03 (default) | 525.0 (18.0) | 517.8 | 5.1 | 0.0 | 152.0 | 158.1 |
+| Hive, η = 0.1 | 524.8 (22.4) | 517.5 | 3.4 | 0.0 | 152.1 | 158.3 |
+| Hive, η = 0.3 | 518.0 (8.8) | 518.0 | 4.0 | 0.0 | 148.7 | 152.7 |
+
+Paired comparisons:
+- **Selfish app vs no app:** −27.4%, lower in 30/30 seeds, p < 0.001.
+- **Hive vs no app:** −25.8%, lower in 30/30 seeds, p < 0.001.
+- **Hive vs selfish app:** Hive is worse at every setting.
+  - η = 0.03: +2.3%, Hive lower in 8/30 seeds, p = 0.003.
+  - η = 0.1: +2.2%, Hive lower in 7/30, p = 0.003.
+  - η = 0.3: +0.9%, Hive lower in 7/30, p = 0.009.
+
+### Adoption sweep: gridlock release 300 s
+
+Veh-h difference for each pair; n = 30 for every cell.
+
+| App use | Hive vs UE | Hive vs no app | UE vs no app | Hive+rr vs UE+rr |
+|---|---|---|---|---|
+| 10% | −0.3% (p 0.72) | −4.9% (p 0.47) | −4.5% (p 0.92) | −5.5% (p 0.95) |
+| 30% | −2.8% (p 0.95) | **−15.0% (p 0.008)** | −12.6% (p 0.055) | −5.7% (p 0.79) |
+| 60% | −4.2% (p 0.34) | **−24.6% (p < 0.001)** | **−21.3% (p < 0.001)** | −4.7% (p 0.14) |
+| 100% | +3.0% (p 0.54) | **−12.2% (p 0.047)** | **−14.8% (p 0.015)** | −2.9% (p 0.37) |
+
+With the 300 s release, spreads are 60–330 veh-h because junction lock-ups are left to spread.
+The 120 s run above has spreads of 9–22 for the app rules, and it is the one that resolves
+Hive against UE.
+
+### Reading
+1. **Routing guidance works on calibrated traffic.**
+   - With 60% adoption, total vehicle-hours fall by about 26% with either app, in every one of
+     30 seeds.
+   - Without guidance, about 100 vehicles never manage to enter the network. With guidance,
+     none fail to enter.
+2. **Hive's marginal-cost pricing does not beat selfish guidance here.**
+   - It is 1–2% worse, and the difference is significant.
+   - The gap shrinks as η rises, that is, as Hive spreads drivers less and behaves more like
+     plain best-route guidance.
+   - Under 300 s gridlock noise, Hive looked a few percent better. That was noise, and it went
+     away once lock-ups were released.
+3. **Live rerouting gives no meaningful gain without incidents.**
+4. **Likely reason:** Hive prices congestion with a link-flow (BPR) term, but delay on España is
+   dominated by signal and junction delay. Sending drivers to longer corridors therefore costs
+   distance without relieving the delay that matters.
+   - The synthetic network, where Hive did beat UE, is link-congestion dominated.
+   - Pricing junction delay is the natural next step.
+
 ## Experiments on the calibrated demand
 Commands:
 - `python -m pipeline.run_scenarios --scenario <name> --demand mmda --level 0.5 --penetration 0.3 --seed <s>`
