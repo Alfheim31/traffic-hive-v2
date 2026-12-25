@@ -78,12 +78,14 @@ def finished(run: Path) -> bool:
 
 
 def _run(scenario: str, period: str, level: float, pen: float, seed: int,
-         eta: float | None = None, teleport: int = 300) -> tuple[str, int, int]:
+         eta: float | None = None, teleport: int = 300, obstacles: str | None = None) -> tuple[str, int, int]:
     cmd = [sys.executable, "-m", "pipeline.run_scenarios", "--scenario", scenario, "--demand", "mmda",
            "--period", period, "--level", str(level), "--penetration", str(pen), "--seed", str(seed),
            "--fcd-period", "10", "--teleport", str(teleport)]
     if eta is not None:
         cmd += ["--eta", str(eta)]
+    if obstacles:
+        cmd += ["--obstacles", obstacles]
     # Several workers start SUMO at once; an occasional clash over a free
     # network port kills a run early, so a failed run is tried again.
     for attempt in range(3):
@@ -122,6 +124,7 @@ def main() -> None:
     ap.add_argument("--workers", type=int, default=max(1, (os.cpu_count() or 2) - 1))
     ap.add_argument("--eta", help="Hive softmax sharpness, one or more, comma-separated (default: the scenario's 0.03)")
     ap.add_argument("--teleport", type=int, default=300, help="gridlock release time in seconds (default 300)")
+    ap.add_argument("--obstacles", help="obstacle file applied to every run, e.g. examples/obstacles_espana_mmda.json")
     ap.add_argument("--report-only", action="store_true",
                     help="run nothing; recount the finished runs and print the tables")
     a = ap.parse_args()
@@ -130,7 +133,9 @@ def main() -> None:
     pens = [float(x) for x in a.penetration.split(",")]
     scenarios = a.scenarios.split(",")
     etas = [float(x) for x in a.eta.split(",")] if a.eta else [None]
-    from pipeline.run_scenarios import variant_suffix
+    from pipeline.run_scenarios import variant_suffix as _vs
+    obs_tag = ("_obs-" + Path(a.obstacles).stem) if a.obstacles else ""
+    variant_suffix = lambda e, eps, tp: _vs(e, eps, tp) + obs_tag
 
     jobs = []
     for level in levels:
@@ -141,7 +146,7 @@ def main() -> None:
                     for sc in scenarios:
                         e = eta if sc.startswith("hive") else None   # eta only changes Hive
                         suffix = variant_suffix(e, None, a.teleport)
-                        job = (sc, a.period, level, pen, seed, e, a.teleport)
+                        job = (sc, a.period, level, pen, seed, e, a.teleport, a.obstacles)
                         run = OUT / (paths["dir"].name + suffix) / sc
                         if not finished(run) and job not in jobs:
                             if run.exists() and not a.report_only:
@@ -162,7 +167,8 @@ def main() -> None:
     for level in levels:
       for pen in pens:
         for eta in etas:
-            extra = (f", eta {eta:g}" if eta is not None else "") + (f", gridlock release {a.teleport} s" if a.teleport != 300 else "")
+            extra = (f", eta {eta:g}" if eta is not None else "") + (f", gridlock release {a.teleport} s" if a.teleport != 300 else "") \
+                + (f", obstacles {Path(a.obstacles).stem}" if a.obstacles else "")
             print(f"\n== {a.period}, {level:g} of the counted peak, {pen:.0%} on the app{extra}, {len(seeds)} seeds ==")
             vh: dict[str, list[float]] = {}
             rows: dict[str, list[dict]] = {}

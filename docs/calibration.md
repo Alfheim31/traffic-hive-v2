@@ -136,6 +136,20 @@ Hive against UE.
    - The synthetic network, where Hive did beat UE, is link-congestion dominated.
    - Pricing junction delay is the natural next step.
 
+### Obstacles on the calibrated demand (to run)
+
+The obstacle file is `examples/obstacles_espana_mmda.json`:
+- It has the same 12 España obstacles as the synthetic study: vendors, jeepney stops, two
+  enforcers holding green phases, a stalled jeepney and roadworks.
+- The two timed incidents are stretched to the one-hour demand window: the stalled jeepney runs
+  480–1920 s and the Maceda road repair 1200–3600 s.
+- All 12 obstacles resolve onto roads in the MMDA runs.
+
+```bash
+python -m pipeline.mmda_batch --seeds 11-40 --penetration 0.6 --teleport 120 \
+    --obstacles examples/obstacles_espana_mmda.json --workers 4
+```
+
 ## Experiments on the calibrated demand
 Commands:
 - `python -m pipeline.run_scenarios --scenario <name> --demand mmda --level 0.5 --penetration 0.3 --seed <s>`

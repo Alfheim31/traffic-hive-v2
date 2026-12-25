@@ -1160,6 +1160,8 @@ def main() -> None:
 
     if tag:
         tag += variant_suffix(args.eta, args.epsilon, args.teleport)
+        if args.obstacles:
+            tag += "_obs-" + args.obstacles.stem
     targets = list(SCENARIOS.values()) if args.all else [SCENARIOS[args.scenario]]
     import dataclasses
     for scenario in targets:
