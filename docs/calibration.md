@@ -136,19 +136,38 @@ Hive against UE.
    - The synthetic network, where Hive did beat UE, is link-congestion dominated.
    - Pricing junction delay is the natural next step.
 
-### Obstacles on the calibrated demand (to run)
+### Obstacles on the calibrated demand
 
 The obstacle file is `examples/obstacles_espana_mmda.json`:
-- It has the same 12 España obstacles as the synthetic study: vendors, jeepney stops, two
-  enforcers holding green phases, a stalled jeepney and roadworks.
-- The two timed incidents are stretched to the one-hour demand window: the stalled jeepney runs
-  480–1920 s and the Maceda road repair 1200–3600 s.
-- All 12 obstacles resolve onto roads in the MMDA runs.
+- It has the same 12 España obstacles as the synthetic study.
+- The two timed incidents are stretched to the one-hour window: the stalled jeepney runs 480–1920 s and
+  the Maceda road repair 1200–3600 s.
+- Runs use 60% app use, gridlock release 120 s and 30 seeds, with 30/30 complete runs per rule.
 
 ```bash
 python -m pipeline.mmda_batch --seeds 11-40 --penetration 0.6 --teleport 120 \
     --obstacles examples/obstacles_espana_mmda.json --workers 4
 ```
+
+| Rule | Veh-h mean (sd) | Median | Unfinished | Never in | App users' loss (s) | Others' loss (s) |
+|---|---|---|---|---|---|---|
+| No app (fixed) | 917.7 (51.4) | 918.5 | 794.1 | 148.2 | 285.1 | 316.6 |
+| Selfish app (UE) | 720.8 (33.3) | 718.6 | 332.8 | 22.0 | 206.2 | 280.3 |
+| Hive | 707.7 (37.0) | 701.5 | 279.5 | 9.3 | 205.2 | 276.9 |
+| UE + reroute | **676.4** (29.9) | 667.4 | 265.3 | 12.9 | 188.7 | 266.1 |
+| Hive + reroute | 689.4 (37.1) | 680.5 | 263.6 | 16.5 | 189.4 | 278.7 |
+
+Paired comparisons:
+- **Hive vs UE:** −1.8%, lower in 22/30 seeds, p = 0.020.
+- **Hive + reroute vs UE + reroute:** +1.9% (Hive worse), lower in 8/30 seeds, p = 0.043.
+- **Hive vs no app:** −22.9%, lower in 30/30 seeds. **UE vs no app:** −21.5%, 30/30.
+
+**Reading:**
+- With capacity taken away by obstacles, Hive's departure rule beats selfish routing and strands fewer
+  vehicles. This is the setting the link-based cost was designed for.
+- Rerouting helps both rules: −6.2% for UE and −2.6% for Hive.
+- Hive's cautious rerouting (gain thresholds, cooldown, +2 s charge on the new route) gains less than
+  plain selfish rerouting.
 
 ## Experiments on the calibrated demand
 Commands:

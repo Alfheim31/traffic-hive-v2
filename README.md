@@ -87,9 +87,42 @@ Selfishness sends all ten drivers down EDSA. Moving just two of them to C-5 make
   <img src="docs/readme/divider.svg" width="100%" alt="" />
 </p>
 
-### 📊 What we measured
+### 🏙️ On real traffic: calibrated to MMDA counts
 
-`python -m pipeline.evaluate` runs the rules on identical demand across several seeds. On the OSM-built España network with 1,000 vehicles over a 15-minute demand window, 10 seeds:
+MMDA gave us traffic counts for España: daily volumes by vehicle class for 2020–2024, and turning-movement counts at Lerma, A.H. Lacson and Blumentritt. We rebuilt the demand from those counts (about half the traffic is motorcycles) and checked the simulation against them with the GEH statistic, the usual test for traffic models (a turn fits when GEH < 5):
+
+| Demand | Turns within GEH 5 | Mean GEH |
+|---|---|---|
+| 50 % of the AM peak (calibration) | 23 / 23 | 0.31 |
+| 50 % of the PM peak (independent check) | 23 / 23 | 0.46 |
+| 70 % of the AM peak | 19 / 23 | 1.45 |
+
+The model reproduces the counts at half the real peak. Above that it can't move as much traffic as MMDA counted (España southbound needs about 4,300 vehicles an hour; the model carries about 3,200), so the experiments run at 50 %.
+
+On that traffic, a share of cars and motorcycles use the app and everyone else, jeepneys included, keeps the route the counts imply. 30 seeds each, total vehicle-hours:
+
+| 60 % of drivers on the app | No app | Selfish app | Traffic Hive | Selfish + live rerouting | Hive + live rerouting |
+|---|---|---|---|---|---|
+| Normal traffic | 707 | **513** | 525 | | |
+| With the 12 España obstacles | 918 | 721 | 708 | **676** | 689 |
+
+- **Route guidance works.** Either app cuts total travel time by about a quarter against no app, in 30 of 30 seeds, with or without obstacles. Without guidance about 100 cars never even get into the network.
+- **In normal traffic Hive does not beat selfish routing.** It is 1–2 % behind (p < 0.01), and closer the less it spreads drivers.
+- **With obstacles Hive's rule is ahead:** 1.8 % fewer vehicle-hours than selfish routing (22 of 30 seeds, p = 0.02) and fewer stranded cars.
+- **Live rerouting only helps when something blocks the road**, and there plain selfish rerouting gains more than Hive's cautious version (1.9 %, p = 0.04).
+
+Our reading: Hive prices congestion per road link, but on España most delay is spent at signals. Obstacles take capacity away from links, which is the congestion Hive was built to see. Pricing junction delay is the next step. Method, every table and the commands: [`docs/calibration.md`](docs/calibration.md).
+
+```bash
+python -m pipeline.mmda_demand pool                                  # candidate routes, once
+python -m pipeline.mmda_batch --seeds 11-40 --penetration 0.6 --teleport 120
+python -m pipeline.mmda_batch --seeds 11-40 --penetration 0.6 --teleport 120 \
+    --obstacles examples/obstacles_espana_mmda.json
+```
+
+### 📊 What we measured on synthetic demand
+
+`python -m pipeline.evaluate` runs the rules on identical demand across several seeds. These are the earlier results on synthetic demand, where every one of the 1,000 vehicles uses the app. On the OSM-built España network with 1,000 vehicles over a 15-minute demand window, 10 seeds:
 
 <p align="center">
   <img src="docs/readme/results.svg" width="100%" alt="Ten-seed means on the OSM network, UE versus Hive: time loss 174 to 161 s, waiting 76 to 69 s, peak queue 188 to 170, Gini 0.717 to 0.684, busiest 10 percent of segments 57.2 to 53.3 percent, corridor split entropy 0.76 to 0.86" />
@@ -113,7 +146,7 @@ The rule above picks a corridor once, when a car departs. `hive_reroute_corridor
 | Vehicles never finished | 62.4 | 57.1 | 9.7 | **6.4** |
 | Time lost per trip | 227 s | 216 s | 214 s | **208 s** |
 
-Against today's selfish routing, Hive + live rerouting cuts total time by **18.5 %** and unfinished trips by **90 %**, in 10 of 10 seeds. Without obstacles it still cuts time lost per trip by 9 % (10 of 10) and total time by 2 % (8 of 10). Against navigation-app style rerouting (`ue_reroute_corridor`), total time is level. Hive is ahead on time lost per trip (7 % less without obstacles, 10 of 10 seeds), on stranded vehicles (a third fewer with obstacles) and on how evenly the roads are used. Method, all measures and paired tests: [`docs/live-rerouting.md`](docs/live-rerouting.md).
+Against today's selfish routing, Hive + live rerouting cuts total time by **18.5 %** and unfinished trips by **90 %**, in 10 of 10 seeds. Without obstacles it still cuts time lost per trip by 9 % (10 of 10) and total time by 2 % (8 of 10). Against navigation-app style rerouting (`ue_reroute_corridor`), total time is level. Hive is ahead on time lost per trip (7 % less without obstacles, 10 of 10 seeds), on stranded vehicles (a third fewer with obstacles) and on how evenly the roads are used. Method, all measures and paired tests: [`docs/live-rerouting.md`](docs/live-rerouting.md). On the MMDA-calibrated traffic above, where only part of the traffic uses the app, these gains shrink and the comparison with selfish rerouting reverses.
 
 **Real time.** `python -m server.app --serve`, then open `http://localhost:8000/hive-out/live.html`. SUMO runs live, with selfish routing and Hive side by side on the same traffic. Click the map to drop an obstacle on both, or drop all twelve España obstacles at once. The page reports each controller's decision time. Hive averaged 28 ms per half-second simulation step, and even its slowest steps (95th percentile) stayed under 275 ms, where real time allows 500 ms.
 
@@ -177,6 +210,7 @@ A thesis is only as good as the results it doesn't hide, so here are ours:
 - **Per-trip gains are bigger than network-wide gains.** Hive cuts time loss per trip in 10 of 10 seeds (−8 %), but total vehicle-hours only by about 1 % without obstacles (6 of 10 seeds) and not at all with them (5 of 10). Quote per-trip gains together with completion, and use vehicle-hours for network-wide claims.
 - **Learning did not beat the rule.** Neither MARL design improves significantly on the hand-designed rule (table above). The learned split policy is also sensitive to episode length: a policy trained on 5-minute episodes does not transfer to 15-minute runs.
 - **Hive + MARL barely learned.** Its training return moved sideways over 150 iterations (about −158 over the first ten, −157 over the last ten), and its action entropy only fell from 2.2 to 1.9 (maximum 2.56). The result above is close to the rule because the agents mostly leave it alone, not because they found a better policy.
+- **On calibrated traffic, Hive's edge mostly disappears.** With demand rebuilt from MMDA counts and 60 % of drivers on the app, Hive is 1–2 % *behind* selfish routing in normal traffic and only 1.8 % ahead with obstacles. Earlier 300-second-gridlock runs suggested a small Hive lead; with less lock-up noise it went away. See [`docs/calibration.md`](docs/calibration.md).
 - **The stress run is one seed**, and the two rules finished different shares of trips (36 % vs 48 %), so treat its per-trip averages as indicative. The ten-seed results above are the ones we stand behind.
 
 </details>
@@ -397,10 +431,12 @@ Absent vehicles are encoded `x = y = -32768`. `flags` bit 0 marks a stopped vehi
 - [x] Retrain and re-evaluate MARL on the OSM-built network, 10 seeds
 - [x] Live en-route rerouting (`hive_reroute_corridor`), evaluated on 10 seeds against selfish and app-style rerouting
 - [x] Real-time digital-twin mode: live SUMO stream, side-by-side rules, obstacles placed during the run
-- [x] MMDA counts transcribed (AADT 2020–2024, three España junctions) and the demand calibrated against them: GEH < 5 on 23/23 movements at half the counted AM peak, 22/23 on the PM peak ([`docs/calibration.md`](docs/calibration.md))
+- [x] MMDA counts transcribed (AADT 2020–2024, three España junctions) and the demand calibrated against them: GEH < 5 on 23/23 movements at half the counted AM peak, 22–23/23 on the PM peak ([`docs/calibration.md`](docs/calibration.md))
 - [x] Experiments on the calibrated demand with a share of drivers on the app (`--demand mmda`)
 - [x] Driver-in-the-loop mode: a tester drives one car on Hive's advice, with trip log and SUS questionnaire ([`docs/driver-in-the-loop.md`](docs/driver-in-the-loop.md))
-- [ ] 30-seed comparison of the routing rules on the calibrated demand
+- [x] 30-seed comparison of the routing rules on the calibrated demand, with and without the 12 España obstacles
+- [ ] Driver-in-the-loop pilot with testers (trips and SUS scores)
+- [ ] Junction-delay pricing for the Hive rule
 - [ ] MARL chapters (methodology and results) finalised in the manuscript
 - [ ] 30-seed paired test of Hive + MARL against the rule (is the 1 % gain with obstacles real?)
 - [ ] MARL results shown in the app's results panel
