@@ -264,16 +264,20 @@ class _Lane:
         ids: list[str] = []
         speeds, halting = 0.0, 0
         for vid, vals in subs.items():
-            ids.append(vid)
             x, y = vals[tc.VAR_POSITION]
             v = vals[tc.VAR_SPEED]
+            # a car that is teleporting or has just left reports SUMO's
+            # invalid value (-2^30); leave it out of the map and the average
+            if v < 0 or abs(x) > 1e7:
+                continue
+            ids.append(vid)
             speeds += v
             code = 3 if vid in rerouted else self.corridor_of.get(vid, 0)
             if v < 0.1:
                 halting += 1
                 code += 4
             veh.extend((int(round(x - cx)), int(round(y - cy)), code))
-        n = len(subs)
+        n = len(ids)
         # decision work over the last minute of simulated time: mean per
         # half-second step and 95th percentile (refreshes and reviews happen
         # every 10 s and 30 s, so single steps are mostly near zero)
