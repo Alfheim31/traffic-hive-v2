@@ -1385,7 +1385,7 @@ function bars(rows, fmt) {
 function sparks(rows) {
   const n = 120, max = Math.max(1, ...rows.flatMap((r) => r.s));
   const cells = (arr, c) => { const out = []; for (let k = 0; k < n; k++) { const a = Math.floor(k * arr.length / n), b = Math.max(a + 1, Math.floor((k + 1) * arr.length / n)); const v = Math.max(...arr.slice(a, b), 0); out.push(`<i style="height:${(v / max * 100).toFixed(1)}%;background:${c}"></i>`); } return out.join(""); };
-  return `<div class="chart">${rows.map((r) => `<div class="barRow"><span class="barLabel">${esc(r.l)}</span><div class="spark" role="img" aria-label="${esc(r.l)} queue over time, peak ${Math.max(...r.s)}">${cells(r.s, r.c)}</div><span class="barValue">${Math.max(...r.s)}</span></div>`).join("")}</div>`;
+  return `<div class="chart">${rows.map((r) => `<div class="barRow"><span class="barLabel">${esc(r.l)}</span><div class="spark" role="img" aria-label="${esc(r.l)} queue over time, peak ${r.p ?? Math.max(...r.s)}">${cells(r.s, r.c)}</div><span class="barValue">${r.p ?? Math.max(...r.s)}</span></div>`).join("")}</div>`;
 }
 function renderResults() {
   const el = $("results"), met = RUN.met;
@@ -1400,7 +1400,7 @@ function renderResults() {
   if (!c.comparable) h += `<div class="resWarn">Comparison not reliable. The two runs cleared different shares of their demand (${Math.round(mh.completion_rate * 100)}% vs ${Math.round(mb.completion_rate * 100)}% baseline), so the trip averages below are taken over different vehicle populations. Stranded vehicles are excluded from these means, which flatters whichever run stranded more. Lengthen the horizon until both clear, then compare.</div>`;
   h += `<div class="resCards">${card("Delay reduced", c.time_loss_reduction_pct)}${card("Waiting reduced", c.waiting_reduction_pct)}${card("Peak queue reduced", c.queue_reduction_pct)}${card("Trip time reduced", c.duration_reduction_pct)}</div>`;
   h += `<div class="chartTitle">Average time loss per vehicle (s)</div>` + bars([{ l: short(B), v: mb.avg_time_loss_s, c: CB }, { l: short(H), v: mh.avg_time_loss_s, c: CH }], (v) => v.toFixed(0));
-  h += `<div class="chartTitle">Vehicles queued over time</div>` + sparks([{ l: short(B), s: mb.series.halting, c: CB }, { l: short(H), s: mh.series.halting, c: CH }]);
+  h += `<div class="chartTitle">Vehicles queued over time</div>` + sparks([{ l: short(B), s: mb.series.halting, p: mb.peak_halting, c: CB }, { l: short(H), s: mh.series.halting, p: mh.peak_halting, c: CH }]);
   h += `<div class="chartTitle">Trips completed within the run</div>` + bars([{ l: short(B), v: mb.completion_rate * 100, c: CB }, { l: short(H), v: mh.completion_rate * 100, c: CH }], (v) => `${v.toFixed(0)}%`);
   // spread across the network
   const sp = met.spread || {}, sb = sp[B], sh = sp[H], ab = (met.assignment || {})[B], ah = (met.assignment || {})[H];
@@ -1417,9 +1417,9 @@ function renderResults() {
     }
   }
   // synchronisation and fairness
-  h += `<p class="sectionTitle">Synchronisation and fairness</p><p class="sectionSub">Arrival-time spread across vehicles, and how much worse the unluckiest decile fares than the median</p>`;
-  h += `<div class="resCards two">${card("Arrival spread reduced", c.spread_reduction_pct)}${card("Fairness ratio improved", c.fairness_improvement_pct)}</div>`;
-  h += `<div class="chartTitle">Arrival-time standard deviation (s)</div>` + bars([{ l: short(B), v: mb.duration_std_s, c: CB }, { l: short(H), v: mh.duration_std_s, c: CH }], (v) => v.toFixed(0));
+  h += `<p class="sectionTitle">Synchronisation and fairness</p><p class="sectionSub">How much trip times vary across vehicles, and how much worse the unluckiest decile fares than the median</p>`;
+  h += `<div class="resCards two">${card("Trip-time spread reduced", c.spread_reduction_pct)}${card("Fairness ratio improved", c.fairness_improvement_pct)}</div>`;
+  h += `<div class="chartTitle">Trip-time standard deviation (s)</div>` + bars([{ l: short(B), v: mb.duration_std_s, c: CB }, { l: short(H), v: mh.duration_std_s, c: CH }], (v) => v.toFixed(0));
   h += `<div class="chartTitle">Fairness ratio (90th percentile / median trip time)</div>` + bars([{ l: short(B), v: mb.fairness_ratio_p90_p50, c: CB }, { l: short(H), v: mh.fairness_ratio_p90_p50, c: CH }], (v) => v.toFixed(2));
   // replicated results
   const rep = RUN.replicated;
